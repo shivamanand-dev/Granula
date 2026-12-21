@@ -1,5 +1,6 @@
 import Arrow from "@/components/ui/Arrow";
 import Heading from "@/components/ui/Heading";
+import { Check, Circle, Sparkles } from "lucide-react";
 export default function AudienceBenefits() {
   return (
     <section className="section wrap" id="creators">
@@ -16,7 +17,9 @@ export default function AudienceBenefits() {
       <div className="benefits">
         <div className="benefit creator">
           <span className="benefit-label">01 / FOR CREATORS</span>
-          <div className="benefit-symbol">?</div>
+          <div className="benefit-symbol">
+            <Sparkles className="ui-icon" size={35} aria-hidden="true" />
+          </div>
           <h3>
             Your creativity.
             <br />
@@ -24,10 +27,22 @@ export default function AudienceBenefits() {
           </h3>
           <p>Make more room for your work to work for you.</p>
           <ul>
-            <li>Monetize individual sections.</li>
-            <li>Set your own prices.</li>
-            <li>Keep introductory content accessible.</li>
-            <li>Use AI to discover monetization opportunities.</li>
+            <li>
+              <Check className="ui-icon" size={16} aria-hidden="true" />
+              <span>Monetize individual sections.</span>
+            </li>
+            <li>
+              <Check className="ui-icon" size={16} aria-hidden="true" />
+              <span>Set your own prices.</span>
+            </li>
+            <li>
+              <Check className="ui-icon" size={16} aria-hidden="true" />
+              <span>Keep introductory content accessible.</span>
+            </li>
+            <li>
+              <Check className="ui-icon" size={16} aria-hidden="true" />
+              <span>Use AI to discover monetization opportunities.</span>
+            </li>
           </ul>
           <a href="#demo">
             See how it works <Arrow />
@@ -35,7 +50,9 @@ export default function AudienceBenefits() {
         </div>
         <div className="benefit reader">
           <span className="benefit-label">02 / FOR READERS</span>
-          <div className="benefit-symbol">?</div>
+          <div className="benefit-symbol">
+            <Circle className="ui-icon" size={35} aria-hidden="true" />
+          </div>
           <h3>
             Pay for what
             <br />
@@ -43,10 +60,22 @@ export default function AudienceBenefits() {
           </h3>
           <p>Find the ideas and perspectives worth a little more.</p>
           <ul>
-            <li>Explore content before purchasing.</li>
-            <li>Unlock only the sections you want.</li>
-            <li>Avoid mandatory subscriptions.</li>
-            <li>Support creators through individual purchases.</li>
+            <li>
+              <Check className="ui-icon" size={16} aria-hidden="true" />
+              <span>Explore content before purchasing.</span>
+            </li>
+            <li>
+              <Check className="ui-icon" size={16} aria-hidden="true" />
+              <span>Unlock only the sections you want.</span>
+            </li>
+            <li>
+              <Check className="ui-icon" size={16} aria-hidden="true" />
+              <span>Avoid mandatory subscriptions.</span>
+            </li>
+            <li>
+              <Check className="ui-icon" size={16} aria-hidden="true" />
+              <span>Support creators through individual purchases.</span>
+            </li>
           </ul>
           <a href="#discover">
             Explore content <Arrow />

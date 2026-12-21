@@ -1,6 +1,7 @@
 import Arrow from "@/components/ui/Arrow";
 import Heading from "@/components/ui/Heading";
 import Link from "next/link";
+import { Sparkles } from "lucide-react";
 export default function FinalCTA() {
   return (
     <section className="final-cta">
@@ -20,7 +21,7 @@ export default function FinalCTA() {
             Explore content <Arrow />
           </a>
         </div>
-        <span className="cta-star">?</span>
+        <Sparkles className="cta-star ui-icon" size={40} aria-hidden="true" />
       </div>
     </section>
   );

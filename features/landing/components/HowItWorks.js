@@ -1,5 +1,6 @@
 import Arrow from "@/components/ui/Arrow";
 import Heading from "@/components/ui/Heading";
+import { MousePointer2, Sparkles } from "lucide-react";
 export default function HowItWorks() {
   return (
     <section className="section how-section" id="how">
@@ -44,15 +45,19 @@ export default function HowItWorks() {
               <div className="select-paper">
                 <i />
                 <i />
-                <div>? &nbsp; SELECTED SECTION</div>
+                <div>
+                  <Sparkles className="ui-icon" size={12} aria-hidden="true" />{" "}
+                  SELECTED SECTION
+                </div>
                 <i />
                 <i />
               </div>
-              <span
-                className="select-cursor"
-                style={{ transform: "rotate(-135deg)" }}
-              >
-                <Arrow />
+              <span className="select-cursor">
+                <MousePointer2
+                  className="ui-icon"
+                  size={24}
+                  aria-hidden="true"
+                />
               </span>
             </div>
             <div className="step-number">
@@ -68,7 +73,7 @@ export default function HowItWorks() {
             <div className="step-visual step-three">
               <div className="price-card">
                 <span>YOUR CONTENT, YOUR PRICE</span>
-                <b>? 19.00</b>
+                <b>&#8377; 19.00</b>
                 <div>
                   Set price <Arrow />
                 </div>

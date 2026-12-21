@@ -20,7 +20,7 @@ export default function ContentDiscovery() {
             A little inspiration for your next great read or remarkable find.
           </Heading>
           <span className="sample-tag">
-            CURATED SAMPLE CONTENT &nbsp; <Arrow />
+            CURATED SAMPLE CONTENT <Arrow />
           </span>
         </div>
         <div className="story-grid">

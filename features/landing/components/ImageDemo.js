@@ -1,4 +1,6 @@
 import Arrow from "@/components/ui/Arrow";
+import Button from "@/components/ui/Button";
+import { LockKeyhole } from "lucide-react";
 
 export default function ImageDemo({ unlocked, setUnlocked }) {
   return (
@@ -7,14 +9,20 @@ export default function ImageDemo({ unlocked, setUnlocked }) {
         <div className={"image-region " + (unlocked ? "revealed" : "")}>
           {!unlocked && (
             <>
-              <span className="lock">?</span>
+              <LockKeyhole
+                className="lock ui-icon"
+                size={20}
+                aria-hidden="true"
+              />
               <strong>One detail, just for you</strong>
-              <button
-                className="button light small"
+              <Button
+                variant="light"
+                className="small"
+                trailingIcon={Arrow}
                 onClick={() => setUnlocked(true)}
               >
-                Unlock for ?29 <Arrow />
-              </button>
+                Unlock for &#8377;29
+              </Button>
             </>
           )}
         </div>

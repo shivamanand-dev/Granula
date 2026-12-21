@@ -1,5 +1,6 @@
 import Arrow from "@/components/ui/Arrow";
 import Link from "next/link";
+import { Sparkles } from "lucide-react";
 export default function HeroContent() {
   return (
     <div className="hero-copy">
@@ -24,7 +25,8 @@ export default function HeroContent() {
         </a>
       </div>
       <div className="hero-note">
-        <span>?</span> No subscriptions. No full-content paywalls.
+        <Sparkles className="ui-icon" size={16} aria-hidden="true" />{" "}
+        <span>No subscriptions. No full-content paywalls.</span>
       </div>
     </div>
   );

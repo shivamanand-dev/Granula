@@ -3,6 +3,7 @@ import { useState } from "react";
 import Brand from "./Brand";
 import Link from "next/link";
 import Arrow from "@/components/ui/Arrow";
+import { Menu, X } from "lucide-react";
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
@@ -29,7 +30,11 @@ export default function Navbar() {
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          {open ? "×" : "?"}
+          {open ? (
+            <X className="ui-icon" size={24} aria-hidden="true" />
+          ) : (
+            <Menu className="ui-icon" size={24} aria-hidden="true" />
+          )}
         </button>
       </div>
       {open && (

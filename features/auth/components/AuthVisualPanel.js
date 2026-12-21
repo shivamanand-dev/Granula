@@ -41,7 +41,7 @@ function Insight() {
   return (
     <div className="auth-insight">
       <span className="auth-insight-icon">
-        <Sparkles size={17} />
+        <Sparkles className="ui-icon" size={17} aria-hidden="true" />
       </span>
       <div>
         <b>AI Insight</b>
@@ -58,7 +58,7 @@ function ArticlePreview() {
       <div className="auth-preview-paper">
         <div className="auth-preview-top">
           <b>THE SUNDAY EDIT</b>
-          <Sparkles size={16} />
+          <Sparkles className="ui-icon" size={16} aria-hidden="true" />
         </div>
         <span className="auth-preview-category">
           CULTURE &nbsp; / &nbsp; 5 MIN READ
@@ -75,7 +75,7 @@ function ArticlePreview() {
           <i />
         </div>
         <div className="auth-preview-lock">
-          <LockKeyhole size={17} />
+          <LockKeyhole className="ui-icon" size={17} aria-hidden="true" />
           <div>
             <b>A little more to the story</b>
             <small>Unlock this section</small>
@@ -97,7 +97,7 @@ function ImagePreview() {
     <div className="auth-product auth-image-product">
       <div className="auth-preview-image">
         <div className="auth-image-lock">
-          <LockKeyhole size={22} />
+          <LockKeyhole className="ui-icon" size={22} aria-hidden="true" />
           <span>Unlock this detail</span>
           <b>{"\u20b9"}29</b>
         </div>

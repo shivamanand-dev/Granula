@@ -141,19 +141,14 @@
   color: var(--text-secondary);
 }
 .auth-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--text-primary);
   font-weight: 600;
 }
-.auth-error span {
-  display: inline-grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  margin-right: 3px;
-  border-radius: 50%;
-  background: var(--brand-primary);
-  color: var(--text-inverse);
-  font-size: 10px;
+.auth-error .ui-icon {
+  color: var(--brand-primary);
 }
 .auth-submit-status:empty {
   display: none;

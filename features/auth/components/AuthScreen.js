@@ -10,7 +10,8 @@ export default function AuthScreen({ children, mode }) {
         <header className="auth-topbar">
           <Brand />
           <Link className="auth-back" href="/">
-            <ArrowLeft size={15} aria-hidden="true" /> Back to home
+            <ArrowLeft className="ui-icon" size={15} aria-hidden="true" /> Back
+            to home
           </Link>
         </header>
         <main className="auth-content">{children}</main>

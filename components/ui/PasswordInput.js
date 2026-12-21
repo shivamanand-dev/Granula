@@ -22,7 +22,11 @@ export default function PasswordInput(props) {
           }
           aria-pressed={visible}
         >
-          {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+          {visible ? (
+            <EyeOff className="ui-icon" size={18} aria-hidden="true" />
+          ) : (
+            <Eye className="ui-icon" size={18} aria-hidden="true" />
+          )}
         </button>
       }
     />

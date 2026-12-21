@@ -157,16 +157,20 @@ export default function AuthForm({ mode }) {
             {serverError}
           </div>
         )}
-        <Button type="submit" className="auth-submit" loading={submitting}>
+        <Button
+          type="submit"
+          className="auth-submit"
+          loading={submitting}
+          trailingIcon={ArrowRight}
+        >
           {submitting ? "Please wait..." : signup ? "Create account" : "Log in"}
-          {!submitting && <ArrowRight size={16} aria-hidden="true" />}
         </Button>
       </form>
       <p className="auth-switch">
         {signup ? "Already have an account? " : `New to ${BRAND.name}? `}
         <Link href={signup ? "/login" : "/signup"}>
           {signup ? "Log in" : "Create an account"}{" "}
-          <ArrowRight size={14} aria-hidden="true" />
+          <ArrowRight className="ui-icon" size={14} aria-hidden="true" />
         </Link>
       </p>
       <p className="auth-integration-note">

@@ -4,6 +4,7 @@ import ArticleDemo from "./ArticleDemo";
 import ImageDemo from "./ImageDemo";
 import { BRAND } from "@/config/brand.config";
 import Arrow from "@/components/ui/Arrow";
+import { Check, RotateCcw, X } from "lucide-react";
 export function Demo() {
   const [tab, setTab] = useState("Articles");
   const [unlocked, setUnlocked] = useState(false);
@@ -48,7 +49,8 @@ export function Demo() {
         <div className="demo-bottom">
           <span>Sample content · No payment required</span>
           <button onClick={() => setUnlocked(false)} disabled={!unlocked}>
-            ? &nbsp; Reset demo
+            <RotateCcw className="ui-icon" size={13} aria-hidden="true" /> Reset
+            demo
           </button>
         </div>
       </div>
@@ -65,7 +67,9 @@ export function Demo() {
         </p>
         <div className="comparison">
           <div>
-            <span className="comparison-icon muted">×</span>
+            <span className="comparison-icon muted">
+              <X className="ui-icon" size={16} aria-hidden="true" />
+            </span>
             <p>
               <strong>The old way</strong>
               <br />
@@ -73,7 +77,9 @@ export function Demo() {
             </p>
           </div>
           <div>
-            <span className="comparison-icon purple">?</span>
+            <span className="comparison-icon purple">
+              <Check className="ui-icon" size={16} aria-hidden="true" />
+            </span>
             <p>
               <strong>The {BRAND.name} way</strong>
               <br />
@@ -82,12 +88,8 @@ export function Demo() {
           </div>
         </div>
         <p className="small-note">
-          <span
-            style={{ display: "inline-block", transform: "rotate(180deg)" }}
-          >
-            <Arrow />
-          </span>{" "}
-          Select a tab and try it for yourself
+          <Arrow className="arrow-left" />{" "}
+          <span>Select a tab and try it for yourself</span>
         </p>
       </div>
     </div>

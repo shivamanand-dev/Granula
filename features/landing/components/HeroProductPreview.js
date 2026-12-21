@@ -1,4 +1,5 @@
 import Arrow from "@/components/ui/Arrow";
+import { LockKeyhole, Sparkles } from "lucide-react";
 
 export default function HeroProductPreview() {
   return (
@@ -7,7 +8,11 @@ export default function HeroProductPreview() {
       <div className="hero-paper">
         <div className="paper-top">
           <span>THE SUNDAY EDIT</span>
-          <span>?</span>
+          <Sparkles
+            className="ui-icon paper-icon"
+            size={18}
+            aria-hidden="true"
+          />
         </div>
         <div className="paper-category">CULTURE &nbsp; / &nbsp; 5 MIN READ</div>
         <h2>
@@ -25,12 +30,16 @@ export default function HeroProductPreview() {
           <i />
         </div>
         <div className="paper-lock">
-          <span>?</span>
+          <LockKeyhole
+            className="ui-icon paper-lock-icon"
+            size={18}
+            aria-hidden="true"
+          />
           <div>
             <b>A little more to the story</b>
             <small>Unlock this section</small>
           </div>
-          <strong>?19</strong>
+          <strong>&#8377;19</strong>
         </div>
         <div className="paper-lines short">
           <i />
@@ -39,18 +48,21 @@ export default function HeroProductPreview() {
       </div>
       <div className="hero-photo">
         <div className="photo-lock">
-          ? <span>?29</span>
+          <LockKeyhole className="ui-icon" size={16} aria-hidden="true" />{" "}
+          <span>&#8377;29</span>
         </div>
         <span className="photo-caption">
-          A DIFFERENT PERSPECTIVE &nbsp; <Arrow />
+          A DIFFERENT PERSPECTIVE <Arrow size={12} />
         </span>
       </div>
       <div className="insight">
-        <span className="spark">?</span>
+        <span className="spark">
+          <Sparkles className="ui-icon" size={16} aria-hidden="true" />
+        </span>
         <div>
           <b>AI Insight</b>
           <strong>High-value section detected</strong>
-          <small>Suggested price: ?19</small>
+          <small>Suggested price: &#8377;19</small>
         </div>
       </div>
       <span className="art-index">01 / MADE FOR THE DETAILS</span>

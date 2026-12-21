@@ -1,4 +1,6 @@
-﻿export default function Input({
+import { CircleAlert } from "lucide-react";
+
+export default function Input({
   id,
   label,
   error,
@@ -33,7 +35,8 @@
       )}
       {error && (
         <p className="auth-error" id={errorId}>
-          <span aria-hidden="true">!</span> {error}
+          <CircleAlert className="ui-icon" size={14} aria-hidden="true" />{" "}
+          <span>{error}</span>
         </p>
       )}
     </div>
