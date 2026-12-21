@@ -1,0 +1,177 @@
+﻿"use client";
+import { useRef, useState } from "react";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { BRAND } from "@/config/brand.config";
+import Button from "@/components/ui/Button";
+import Input from "@/components/ui/Input";
+import PasswordInput from "@/components/ui/PasswordInput";
+import { authenticate } from "../services/authService";
+import {
+  PROVISIONAL_MIN_PASSWORD_LENGTH,
+  validateField,
+  validateForm,
+} from "../utils/authValidation";
+
+export default function AuthForm({ mode }) {
+  const signup = mode === "signup";
+  const [values, setValues] = useState({
+    name: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+  });
+  const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState("");
+  const inFlight = useRef(false);
+
+  function handleChange(event) {
+    const { name, value } = event.target;
+    const next = { ...values, [name]: value };
+    setValues(next);
+    setServerError("");
+    setErrors((current) => {
+      const updated = { ...current };
+      if (current[name]) updated[name] = validateField(name, value, next, mode);
+      if (name === "password" && current.confirmPassword)
+        updated.confirmPassword = validateField(
+          "confirmPassword",
+          next.confirmPassword,
+          next,
+          mode,
+        );
+      return updated;
+    });
+  }
+
+  function handleBlur(event) {
+    const { name, value } = event.target;
+    setErrors((current) => ({
+      ...current,
+      [name]: validateField(name, value, values, mode),
+    }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (inFlight.current) return;
+    const validationErrors = validateForm(values, mode);
+    setErrors(validationErrors);
+    if (Object.keys(validationErrors).length) {
+      document
+        .getElementById(`auth-${Object.keys(validationErrors)[0]}`)
+        ?.focus();
+      return;
+    }
+    inFlight.current = true;
+    setSubmitting(true);
+    setServerError("");
+    try {
+      const result = await authenticate();
+      setServerError(result.error);
+    } catch {
+      setServerError("Something went wrong. Please try again.");
+    } finally {
+      inFlight.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  const common = {
+    onChange: handleChange,
+    onBlur: handleBlur,
+    disabled: submitting,
+    required: true,
+  };
+  return (
+    <div className="auth-form-container">
+      <div className="auth-form-heading">
+        <span className="eyebrow">
+          <span className="eyebrow-dot" />{" "}
+          {signup ? "A LITTLE MORE POSSIBILITY" : "GOOD TO SEE YOU AGAIN"}
+        </span>
+        <h1>{signup ? "Start something valuable." : "Welcome back."}</h1>
+        <p>
+          {signup
+            ? `Join ${BRAND.name} and discover a better way to value creativity.`
+            : `Log in to continue your ${BRAND.name} journey.`}
+        </p>
+      </div>
+      <form className="auth-form" onSubmit={handleSubmit} noValidate>
+        {signup && (
+          <Input
+            {...common}
+            id="auth-name"
+            name="name"
+            label="Full name"
+            placeholder="Enter your full name"
+            autoComplete="name"
+            value={values.name}
+            error={errors.name}
+          />
+        )}
+        <Input
+          {...common}
+          id="auth-email"
+          name="email"
+          type="email"
+          label="Email address"
+          placeholder="Enter your email"
+          autoComplete="email"
+          value={values.email}
+          error={errors.email}
+        />
+        <PasswordInput
+          {...common}
+          id="auth-password"
+          name="password"
+          label="Password"
+          placeholder={signup ? "Create a password" : "Enter your password"}
+          autoComplete={signup ? "new-password" : "current-password"}
+          value={values.password}
+          error={errors.password}
+          description={
+            signup
+              ? `At least ${PROVISIONAL_MIN_PASSWORD_LENGTH} characters.`
+              : undefined
+          }
+        />
+        {signup && (
+          <PasswordInput
+            {...common}
+            id="auth-confirmPassword"
+            name="confirmPassword"
+            label="Confirm password"
+            placeholder="Confirm your password"
+            autoComplete="new-password"
+            value={values.confirmPassword}
+            error={errors.confirmPassword}
+          />
+        )}
+        <div className="auth-submit-status" role="status" aria-live="polite">
+          {submitting ? "Submitting..." : ""}
+        </div>
+        {serverError && (
+          <div className="auth-server-error" role="alert">
+            {serverError}
+          </div>
+        )}
+        <Button type="submit" className="auth-submit" loading={submitting}>
+          {submitting ? "Please wait..." : signup ? "Create account" : "Log in"}
+          {!submitting && <ArrowRight size={16} aria-hidden="true" />}
+        </Button>
+      </form>
+      <p className="auth-switch">
+        {signup ? "Already have an account? " : `New to ${BRAND.name}? `}
+        <Link href={signup ? "/login" : "/signup"}>
+          {signup ? "Log in" : "Create an account"}{" "}
+          <ArrowRight size={14} aria-hidden="true" />
+        </Link>
+      </p>
+      <p className="auth-integration-note">
+        Account access is not connected yet.
+      </p>
+    </div>
+  );
+}

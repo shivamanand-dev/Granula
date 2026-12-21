@@ -1,3 +1,5 @@
+import Arrow from "@/components/ui/Arrow";
+
 export default function AIRecommendation() {
   return (
     <div className="recommend">
@@ -8,7 +10,9 @@ export default function AIRecommendation() {
       <div>
         SUGGESTED PRICE <b>?19</b>
       </div>
-      <button disabled>Review suggestion &nbsp; ?</button>
+      <button disabled>
+        Review suggestion &nbsp; <Arrow />
+      </button>
       <small>You’re always in control</small>
     </div>
   );

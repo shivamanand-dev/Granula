@@ -1,3 +1,5 @@
+import Arrow from "@/components/ui/Arrow";
+
 export default function ContentCard({ s, i }) {
   return (
     <article className={"story story-" + i} key={s.title}>
@@ -10,7 +12,7 @@ export default function ContentCard({ s, i }) {
         <span>{s.type}</span>
       </div>
       <div className="story-meta">
-        {s.category} <span>?</span>
+        {s.category} <Arrow />
       </div>
       <h3>{s.title}</h3>
       <p>By {s.author}</p>

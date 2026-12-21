@@ -1,3 +1,5 @@
+import Arrow from "@/components/ui/Arrow";
+
 export default function ImageDemo({ unlocked, setUnlocked }) {
   return (
     <div className="image-demo">
@@ -11,7 +13,7 @@ export default function ImageDemo({ unlocked, setUnlocked }) {
                 className="button light small"
                 onClick={() => setUnlocked(true)}
               >
-                Unlock for ?29 ?
+                Unlock for ?29 <Arrow />
               </button>
             </>
           )}

@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
 import Brand from "./Brand";
+import Link from "next/link";
+import Arrow from "@/components/ui/Arrow";
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
@@ -14,12 +16,12 @@ export default function Navbar() {
           <a href="#creators">For creators</a>
         </nav>
         <div className="nav-actions">
-          <a href="#creators" className="login">
-            For creators
-          </a>
-          <a href="#demo" className="button dark small">
-            Try the demo <span>?</span>
-          </a>
+          <Link href="/login" className="login">
+            Log in
+          </Link>
+          <Link href="/signup" className="button dark small">
+            Get started <Arrow />
+          </Link>
         </div>
         <button
           className="menu-button"
@@ -37,10 +39,12 @@ export default function Navbar() {
             ["How it works", "#how"],
             ["For creators", "#creators"],
             ["Try the demo", "#demo"],
+            ["Log in", "/login"],
+            ["Get started", "/signup"],
           ].map(([label, url]) => (
-            <a key={label} href={url} onClick={() => setOpen(false)}>
-              {label} <span>?</span>
-            </a>
+            <Link key={label} href={url} onClick={() => setOpen(false)}>
+              {label} <Arrow />
+            </Link>
           ))}
         </nav>
       )}

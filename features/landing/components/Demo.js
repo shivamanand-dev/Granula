@@ -3,6 +3,7 @@ import { useState } from "react";
 import ArticleDemo from "./ArticleDemo";
 import ImageDemo from "./ImageDemo";
 import { BRAND } from "@/config/brand.config";
+import Arrow from "@/components/ui/Arrow";
 export function Demo() {
   const [tab, setTab] = useState("Articles");
   const [unlocked, setUnlocked] = useState(false);
@@ -80,7 +81,14 @@ export function Demo() {
             </p>
           </div>
         </div>
-        <p className="small-note">? Select a tab and try it for yourself</p>
+        <p className="small-note">
+          <span
+            style={{ display: "inline-block", transform: "rotate(180deg)" }}
+          >
+            <Arrow />
+          </span>{" "}
+          Select a tab and try it for yourself
+        </p>
       </div>
     </div>
   );

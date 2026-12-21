@@ -1,7 +1,8 @@
 import { BRAND } from "@/config/brand.config";
+import Link from "next/link";
 export default function Brand() {
   return (
-    <a className="brand" href="#top" aria-label={`${BRAND.name} home`}>
+    <Link className="brand" href="/" aria-label={`${BRAND.name} home`}>
       <span className="brand-mark">
         <i />
         <i />
@@ -10,6 +11,6 @@ export default function Brand() {
       </span>
       {BRAND.name}
       <span className="brand-dot">.</span>
-    </a>
+    </Link>
   );
 }

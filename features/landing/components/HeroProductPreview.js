@@ -1,3 +1,5 @@
+import Arrow from "@/components/ui/Arrow";
+
 export default function HeroProductPreview() {
   return (
     <div className="hero-art">
@@ -39,7 +41,9 @@ export default function HeroProductPreview() {
         <div className="photo-lock">
           ? <span>?29</span>
         </div>
-        <span className="photo-caption">A DIFFERENT PERSPECTIVE &nbsp; ?</span>
+        <span className="photo-caption">
+          A DIFFERENT PERSPECTIVE &nbsp; <Arrow />
+        </span>
       </div>
       <div className="insight">
         <span className="spark">?</span>

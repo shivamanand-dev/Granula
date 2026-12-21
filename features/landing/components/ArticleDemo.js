@@ -1,3 +1,5 @@
+import Arrow from "@/components/ui/Arrow";
+
 export default function ArticleDemo({ unlocked, setUnlocked }) {
   return (
     <article className="article-demo">
@@ -33,7 +35,7 @@ export default function ArticleDemo({ unlocked, setUnlocked }) {
               className="button dark small"
               onClick={() => setUnlocked(true)}
             >
-              Unlock for ?19 ?
+              Unlock for ?19 <Arrow />
             </button>
           </div>
         )}

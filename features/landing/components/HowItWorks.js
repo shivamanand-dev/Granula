@@ -48,7 +48,12 @@ export default function HowItWorks() {
                 <i />
                 <i />
               </div>
-              <span className="select-cursor">?</span>
+              <span
+                className="select-cursor"
+                style={{ transform: "rotate(-135deg)" }}
+              >
+                <Arrow />
+              </span>
             </div>
             <div className="step-number">
               02 <span>--------</span>
@@ -65,7 +70,7 @@ export default function HowItWorks() {
                 <span>YOUR CONTENT, YOUR PRICE</span>
                 <b>? 19.00</b>
                 <div>
-                  Set price <span>?</span>
+                  Set price <Arrow />
                 </div>
               </div>
             </div>

@@ -407,13 +407,13 @@ em {
   padding-top: 23px;
   padding-bottom: 23px;
 }
-.value-inner span {
+.value-inner > span {
   text-align: center;
   font-size: 12px;
   font-weight: 600;
   border-right: 1px solid var(--border-default);
 }
-.value-inner span:last-child {
+.value-inner > span:last-child {
   border: 0;
 }
 .section {
@@ -1274,11 +1274,11 @@ footer {
     padding-top: 10px;
     padding-bottom: 10px;
   }
-  .value-inner span {
+  .value-inner > span {
     padding: 13px 2px;
     font-size: 10px;
   }
-  .value-inner span:nth-child(2) {
+  .value-inner > span:nth-child(2) {
     border-right: 0;
   }
   .section {

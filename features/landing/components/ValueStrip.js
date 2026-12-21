@@ -5,7 +5,9 @@ export default function ValueStrip() {
     <div className="value-strip">
       <div className="wrap value-inner">
         <span>? &nbsp; Pay per section</span>
-        <span>? &nbsp; Creator-controlled pricing</span>
+        <span>
+          <Arrow /> &nbsp; Creator-controlled pricing
+        </span>
         <span>? &nbsp; AI-powered insights</span>
         <span>? &nbsp; No subscriptions</span>
       </div>

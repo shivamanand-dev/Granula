@@ -1,4 +1,5 @@
 import Arrow from "@/components/ui/Arrow";
+import Link from "next/link";
 export default function HeroContent() {
   return (
     <div className="hero-copy">
@@ -15,9 +16,9 @@ export default function HeroContent() {
         individually purchasable content. Powered by AI. Priced by you.
       </p>
       <div className="button-row">
-        <a className="button dark" href="#demo">
+        <Link className="button dark" href="/signup">
           Start creating <Arrow />
-        </a>
+        </Link>
         <a className="button outline" href="#discover">
           Explore content <Arrow />
         </a>
