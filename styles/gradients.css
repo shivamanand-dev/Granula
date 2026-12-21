@@ -1,0 +1,41 @@
+:root {
+  --gradient-hero-glow: radial-gradient(
+    ellipse at 45% 45%,
+    var(--color-violet-e4d7ff) 0%,
+    var(--color-neutral-f8dce9) 33%,
+    var(--color-neutral-f8e7df) 55%,
+    var(--color-transparent) 75%
+  );
+  --gradient-intelligence-glow: radial-gradient(
+    circle,
+    var(--color-violet-67409955),
+    var(--color-transparent) 65%
+  );
+  --gradient-creator-surface: linear-gradient(
+    135deg,
+    var(--color-neutral-ece6fa),
+    var(--color-neutral-fbe5ed)
+  );
+  --gradient-reader-surface: linear-gradient(
+    135deg,
+    var(--color-neutral-e1ecfa),
+    var(--color-neutral-def5ec)
+  );
+  --gradient-closing-surface:
+    radial-gradient(
+      ellipse at 15% 100%,
+      var(--color-violet-d6c7f9),
+      var(--color-transparent) 45%
+    ),
+    radial-gradient(
+      ellipse at 80% 10%,
+      var(--color-pink-f8d3df),
+      var(--color-transparent) 45%
+    ),
+    linear-gradient(
+      120deg,
+      var(--color-neutral-f2e8f7),
+      var(--color-neutral-f9e3df),
+      var(--color-blue-d9e9f7)
+    );
+}
