@@ -1,0 +1,38 @@
+export const stories = [
+  {
+    type: "ARTICLE",
+    category: "ARCHITECTURE",
+    title: "The Quiet Architecture of Everyday Life",
+    author: "Aanya Mehta",
+    sections: 3,
+    price: 19,
+    image: "photo-1600607687939-ce8a6c25118c",
+  },
+  {
+    type: "PHOTOGRAPHY",
+    category: "TRAVEL",
+    title: "Beyond the Blue Hour",
+    author: "Rohan Kapoor",
+    sections: 2,
+    price: 29,
+    image: "photo-1470770841072-f978cf4d019e",
+  },
+  {
+    type: "ARTICLE",
+    category: "CULTURE",
+    title: "The Psychology of Creative Thinking",
+    author: "Mira Shah",
+    sections: 4,
+    price: 19,
+    image: "photo-1494438639946-1ebd1d20bf85",
+  },
+  {
+    type: "PHOTOGRAPHY",
+    category: "LIFESTYLE",
+    title: "Finding Beauty in the Ordinary",
+    author: "Dev Malhotra",
+    sections: 2,
+    price: 29,
+    image: "photo-1490750967868-88aa4486c946",
+  },
+];
