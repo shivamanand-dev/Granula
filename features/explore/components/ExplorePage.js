@@ -20,6 +20,7 @@ import { PostCard, MasonryGrid, EditorialGrid } from "./PostCard";
 import GuestFeedOverlay from "./GuestFeedOverlay";
 import { BRAND } from "@/config/brand.config";
 import { filterPosts } from "../utils/filterPosts";
+import useSlidingIndicator from "../hooks/useSlidingIndicator";
 
 const icons = {
   all: LayoutGrid,
@@ -84,6 +85,13 @@ export default function ExplorePage({ initial, authenticated }) {
   const request = useRef(0);
   const loadingRef = useRef(false);
   const initialRequest = useRef(true);
+  const { containerRef: typeContainerRef, indicatorRef: typeIndicatorRef } =
+    useSlidingIndicator(filters.type);
+  const {
+    containerRef: topicContainerRef,
+    indicatorRef: topicIndicatorRef,
+    labelsRef: topicLabelsRef,
+  } = useSlidingIndicator(filters.category, true);
 
   useEffect(() => {
     function sync() {
@@ -268,7 +276,11 @@ export default function ExplorePage({ initial, authenticated }) {
           </button>
         )}
       </div>
-      <nav className="explore-types" aria-label="Content type">
+      <nav
+        className="explore-types"
+        aria-label="Content type"
+        ref={typeContainerRef}
+      >
         {CONTENT_TYPES.map((item) => {
           const Icon = icons[item.id];
           return (
@@ -290,8 +302,18 @@ export default function ExplorePage({ initial, authenticated }) {
             </button>
           );
         })}
+        <span
+          className="explore-type-indicator"
+          ref={typeIndicatorRef}
+          aria-hidden="true"
+        />
       </nav>
-      <div className="explore-topics" role="group" aria-label="Filter by topic">
+      <div
+        className="explore-topics"
+        role="group"
+        aria-label="Filter by topic"
+        ref={topicContainerRef}
+      >
         {["all", ...TOPICS].map((category) => (
           <button
             key={category}
@@ -301,6 +323,22 @@ export default function ExplorePage({ initial, authenticated }) {
             {category === "all" ? "All topics" : category}
           </button>
         ))}
+        <span
+          className="explore-topic-indicator"
+          ref={topicIndicatorRef}
+          aria-hidden="true"
+        />
+        <div
+          className="explore-topic-labels"
+          ref={topicLabelsRef}
+          aria-hidden="true"
+        >
+          {["all", ...TOPICS].map((category) => (
+            <span className="topic-label-copy" key={category}>
+              {category === "all" ? "All topics" : category}
+            </span>
+          ))}
+        </div>
       </div>
       <div className="explore-feed-heading">
         <div>
