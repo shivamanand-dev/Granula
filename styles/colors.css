@@ -1,0 +1,129 @@
+:root {
+  /* White */
+  --color-white: #fff;
+
+  /* Transparent */
+  --color-transparent: transparent;
+
+  /* Neutral */
+  --color-neutral-faf9f7: #faf9f7;
+  --color-neutral-17171f: #17171f;
+  --color-neutral-250-249-247-alpha-0-92: rgba(250, 249, 247, 0.92);
+  --color-neutral-23-23-31-alpha-0-07: rgba(23, 23, 31, 0.07);
+  --color-neutral-5e5e68: #5e5e68;
+  --color-neutral-1b1a22: #1b1a22;
+  --color-neutral-393443: #393443;
+  --color-neutral-d8d6dd: #d8d6dd;
+  --color-neutral-62636f: #62636f;
+  --color-neutral-777680: #777680;
+  --color-neutral-f8dce9: #f8dce9;
+  --color-neutral-f8e7df: #f8e7df;
+  --color-neutral-f1edf2: #f1edf2;
+  --color-neutral-eeeeee: #eee;
+  --color-neutral-92909a: #92909a;
+  --color-neutral-eceaf0: #eceaf0;
+  --color-neutral-f5f0ff: #f5f0ff;
+  --color-neutral-888888: #888;
+  --color-neutral-ffffffaa: #ffffffaa;
+  --color-neutral-eee9f1: #eee9f1;
+  --color-neutral-eee6ff: #eee6ff;
+  --color-neutral-938d9b: #938d9b;
+  --color-neutral-a09aa7: #a09aa7;
+  --color-neutral-e7e5ec: #e7e5ec;
+  --color-neutral-96939d: #96939d;
+  --color-neutral-92909b: #92909b;
+  --color-neutral-e5d9df: #e5d9df;
+  --color-neutral-9a98a0: #9a98a0;
+  --color-neutral-62606a: #62606a;
+  --color-neutral-f7f3ff: #f7f3ff;
+  --color-neutral-e5daf7: #e5daf7;
+  --color-neutral-ffffffa0: #ffffffa0;
+  --color-neutral-999999: #999;
+  --color-neutral-85828c: #85828c;
+  --color-neutral-222222: #222;
+  --color-neutral-f3f2f7: #f3f2f7;
+  --color-neutral-e9e4f2: #e9e4f2;
+  --color-neutral-eee5eb: #eee5eb;
+  --color-neutral-e4eaf1: #e4eaf1;
+  --color-neutral-55555522: #5552;
+  --color-neutral-9b94a5: #9b94a5;
+  --color-neutral-ede2fb: #ede2fb;
+  --color-neutral-22202a: #22202a;
+  --color-neutral-d7d3de: #d7d3de;
+  --color-neutral-14131c: #14131c;
+  --color-neutral-f9f8ff: #f9f8ff;
+  --color-neutral-afacba: #afacba;
+  --color-neutral-dedce4: #dedce4;
+  --color-neutral-24222e: #24222e;
+  --color-neutral-ffffff20: #ffffff20;
+  --color-neutral-00000044: #0004;
+  --color-neutral-aaa5b5: #aaa5b5;
+  --color-neutral-ffffff1c: #ffffff1c;
+  --color-neutral-f9f8f5: #f9f8f5;
+  --color-neutral-918b9d: #918b9d;
+  --color-neutral-dedde0: #dedde0;
+  --color-neutral-e8def9: #e8def9;
+  --color-neutral-34313f: #34313f;
+  --color-neutral-ffffff18: #ffffff18;
+  --color-neutral-aaaaaa: #aaa;
+  --color-neutral-ece6fa: #ece6fa;
+  --color-neutral-fbe5ed: #fbe5ed;
+  --color-neutral-e1ecfa: #e1ecfa;
+  --color-neutral-def5ec: #def5ec;
+  --color-neutral-625d69: #625d69;
+  --color-neutral-777777: #777;
+  --color-neutral-8d8994: #8d8994;
+  --color-neutral-ffffffdf: #ffffffdf;
+  --color-neutral-8b8893: #8b8893;
+  --color-neutral-dedce3: #dedce3;
+  --color-neutral-85818b: #85818b;
+  --color-neutral-292730: #292730;
+  --color-neutral-f2e8f7: #f2e8f7;
+  --color-neutral-f9e3df: #f9e3df;
+  --color-neutral-5f5b68: #5f5b68;
+  --color-neutral-ffffff88: #fff8;
+  --color-neutral-8b8992: #8b8992;
+  --color-neutral-96929d: #96929d;
+  --color-neutral-66636d: #66636d;
+  --color-neutral-89838f: #89838f;
+
+  /* Violet */
+  --color-violet-7c3aed: #7c3aed;
+  --color-violet-9675e9: #9675e9;
+  --color-violet-a78bfa: #a78bfa;
+  --color-violet-746490: #746490;
+  --color-violet-e4d7ff: #e4d7ff;
+  --color-violet-6151751a: #6151751a;
+  --color-violet-9b8aa9: #9b8aa9;
+  --color-violet-e5d9ff: #e5d9ff;
+  --color-violet-875be0: #875be0;
+  --color-violet-51445624: #51445624;
+  --color-violet-39304b55: #39304b55;
+  --color-violet-40324f18: #40324f18;
+  --color-violet-895bd9: #895bd9;
+  --color-violet-41344f0a: #41344f0a;
+  --color-violet-8b64e8: #8b64e8;
+  --color-violet-8e68dc: #8e68dc;
+  --color-violet-706284: #706284;
+  --color-violet-19132655: #19132655;
+  --color-violet-8a5bc3: #8a5bc3;
+  --color-violet-8b6ec2: #8b6ec2;
+  --color-violet-67409955: #67409955;
+  --color-violet-c4a7ff: #c4a7ff;
+  --color-violet-b69bed: #b69bed;
+  --color-violet-bda9dd: #bda9dd;
+  --color-violet-bca3f1: #bca3f1;
+  --color-violet-292334: #292334;
+  --color-violet-746c81: #746c81;
+  --color-violet-9d85bf: #9d85bf;
+  --color-violet-8068a3: #8068a3;
+  --color-violet-8d8397: #8d8397;
+  --color-violet-d6c7f9: #d6c7f9;
+
+  /* Pink */
+  --color-pink-f2a9cf: #f2a9cf;
+  --color-pink-f8d3df: #f8d3df;
+
+  /* Blue */
+  --color-blue-d9e9f7: #d9e9f7;
+}

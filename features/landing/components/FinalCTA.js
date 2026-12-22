@@ -1,5 +1,7 @@
 import Arrow from "@/components/ui/Arrow";
 import Heading from "@/components/ui/Heading";
+import Link from "next/link";
+import { Sparkles } from "lucide-react";
 export default function FinalCTA() {
   return (
     <section className="final-cta">
@@ -12,14 +14,14 @@ export default function FinalCTA() {
           Create freely. Monetize selectively. Give your audience the choice.
         </p>
         <div className="button-row">
-          <a className="button dark" href="#demo">
+          <Link className="button dark" href="/signup">
             Start creating <Arrow />
-          </a>
+          </Link>
           <a className="button white" href="#discover">
             Explore content <Arrow />
           </a>
         </div>
-        <span className="cta-star">?</span>
+        <Sparkles className="cta-star ui-icon" size={40} aria-hidden="true" />
       </div>
     </section>
   );

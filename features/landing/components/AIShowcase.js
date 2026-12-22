@@ -1,12 +1,15 @@
-import Arrow from "@/components/ui/Arrow";
 import Heading from "@/components/ui/Heading";
 import AIRecommendation from "./AIRecommendation";
+import { CircleDot, Sparkles } from "lucide-react";
 export default function AIShowcase() {
   return (
     <section className="ai-section">
       <div className="wrap ai-grid">
         <div>
-          <span className="eyebrow">? &nbsp; INTELLIGENCE FOR CREATORS</span>
+          <span className="eyebrow icon-label">
+            <Sparkles className="ui-icon" size={14} aria-hidden="true" />{" "}
+            INTELLIGENCE FOR CREATORS
+          </span>
           <h2>
             Know what your
             <br />
@@ -18,14 +21,26 @@ export default function AIShowcase() {
             creative freedom.
           </p>
           <ul className="ai-list">
-            <li>Identify potentially high-value content sections.</li>
-            <li>Receive suggested monetization opportunities.</li>
-            <li>Maintain complete control over selection and pricing.</li>
+            <li>
+              <Sparkles className="ui-icon" size={16} aria-hidden="true" />{" "}
+              <span>Identify potentially high-value content sections.</span>
+            </li>
+            <li>
+              <Sparkles className="ui-icon" size={16} aria-hidden="true" />{" "}
+              <span>Receive suggested monetization opportunities.</span>
+            </li>
+            <li>
+              <Sparkles className="ui-icon" size={16} aria-hidden="true" />{" "}
+              <span>Maintain complete control over selection and pricing.</span>
+            </li>
           </ul>
         </div>
         <div className="analysis-ui">
           <div className="analysis-bar">
-            <span>? &nbsp; CONTENT ANALYSIS</span>
+            <span className="icon-label">
+              <CircleDot className="ui-icon" size={12} aria-hidden="true" />{" "}
+              CONTENT ANALYSIS
+            </span>
             <span>ILLUSTRATIVE EXAMPLE</span>
           </div>
           <div className="analysis-content">

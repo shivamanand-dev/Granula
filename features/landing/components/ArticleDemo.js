@@ -1,3 +1,7 @@
+import Arrow from "@/components/ui/Arrow";
+import Button from "@/components/ui/Button";
+import { LockKeyhole } from "lucide-react";
+
 export default function ArticleDemo({ unlocked, setUnlocked }) {
   return (
     <article className="article-demo">
@@ -27,14 +31,19 @@ export default function ArticleDemo({ unlocked, setUnlocked }) {
         </p>
         {!unlocked && (
           <div className="premium-overlay">
-            <span className="lock">?</span>
+            <LockKeyhole
+              className="lock ui-icon"
+              size={20}
+              aria-hidden="true"
+            />
             <strong>A little more to discover</strong>
-            <button
-              className="button dark small"
+            <Button
+              className="small"
+              trailingIcon={Arrow}
               onClick={() => setUnlocked(true)}
             >
-              Unlock for ?19 ?
-            </button>
+              Unlock for &#8377;19
+            </Button>
           </div>
         )}
       </div>
