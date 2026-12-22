@@ -1,5 +1,6 @@
 import Brand from "./Brand";
 import { BRAND } from "@/config/brand.config";
+import Link from "next/link";
 export default async function Footer() {
   "use cache";
   return (
@@ -15,7 +16,7 @@ export default async function Footer() {
         </div>
         <div>
           <b>PRODUCT</b>
-          <a href="#discover">Explore</a>
+          <Link href="/explore">Explore</Link>
           <a href="#how">How it works</a>
           <a href="#creators">For creators</a>
         </div>

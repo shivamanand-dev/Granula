@@ -17,9 +17,9 @@ export default function FinalCTA() {
           <Link className="button dark" href="/signup">
             Start creating <Arrow />
           </Link>
-          <a className="button white" href="#discover">
+          <Link className="button white" href="/explore">
             Explore content <Arrow />
-          </a>
+          </Link>
         </div>
         <Sparkles className="cta-star ui-icon" size={40} aria-hidden="true" />
       </div>

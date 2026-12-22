@@ -20,9 +20,9 @@ export default function HeroContent() {
         <Link className="button dark" href="/signup">
           Start creating <Arrow />
         </Link>
-        <a className="button outline" href="#discover">
+        <Link className="button outline" href="/explore">
           Explore content <Arrow />
-        </a>
+        </Link>
       </div>
       <div className="hero-note">
         <Sparkles className="ui-icon" size={16} aria-hidden="true" />{" "}
