@@ -1,5 +1,5 @@
 ﻿"use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { BRAND } from "@/config/brand.config";
@@ -24,7 +24,22 @@ export default function AuthForm({ mode }) {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState("");
+  const [returnTo, setReturnTo] = useState("");
   const inFlight = useRef(false);
+
+  useEffect(() => {
+    const value = new URLSearchParams(window.location.search).get("returnTo");
+    if (!value || !value.startsWith("/") || value.startsWith("//")) return;
+    const destination = new URL(value, window.location.origin);
+    if (
+      destination.origin !== window.location.origin ||
+      destination.pathname !== "/explore"
+    )
+      return;
+    queueMicrotask(() =>
+      setReturnTo(`${destination.pathname}${destination.search}`),
+    );
+  }, []);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -168,7 +183,12 @@ export default function AuthForm({ mode }) {
       </form>
       <p className="auth-switch">
         {signup ? "Already have an account? " : `New to ${BRAND.name}? `}
-        <Link href={signup ? "/login" : "/signup"}>
+        <Link
+          href={{
+            pathname: signup ? "/login" : "/signup",
+            ...(returnTo ? { query: { returnTo } } : {}),
+          }}
+        >
           {signup ? "Log in" : "Create an account"}{" "}
           <ArrowRight className="ui-icon" size={14} aria-hidden="true" />
         </Link>

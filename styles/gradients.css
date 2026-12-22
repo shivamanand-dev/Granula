@@ -1,4 +1,9 @@
 :root {
+  --gradient-feed-fade: linear-gradient(
+    to bottom,
+    var(--transparent),
+    var(--background-primary)
+  );
   --gradient-hero-glow: radial-gradient(
     ellipse at 45% 45%,
     var(--color-violet-e4d7ff) 0%,

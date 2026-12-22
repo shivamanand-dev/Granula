@@ -1,5 +1,6 @@
 import Arrow from "@/components/ui/Arrow";
 import Heading from "@/components/ui/Heading";
+import Link from "next/link";
 import { Check, Circle, Sparkles } from "lucide-react";
 export default function AudienceBenefits() {
   return (
@@ -77,9 +78,9 @@ export default function AudienceBenefits() {
               <span>Support creators through individual purchases.</span>
             </li>
           </ul>
-          <a href="#discover">
+          <Link href="/explore">
             Explore content <Arrow />
-          </a>
+          </Link>
         </div>
       </div>
     </section>
