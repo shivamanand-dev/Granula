@@ -1,4 +1,4 @@
-import Navbar from "@/components/layout/Navbar";
+import PlatformNavbar from "@/components/layout/PlatformNavbar";
 import Footer from "@/components/layout/Footer";
 import Hero from "@/features/landing/components/Hero";
 import ValueStrip from "@/features/landing/components/ValueStrip";
@@ -11,7 +11,7 @@ import FinalCTA from "@/features/landing/components/FinalCTA";
 export default function HomePage() {
   return (
     <>
-      <Navbar />
+      <PlatformNavbar />
       <main id="top">
         <Hero />
         <ValueStrip />

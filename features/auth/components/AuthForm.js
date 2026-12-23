@@ -2,11 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { BRAND } from "@/config/brand.config";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import PasswordInput from "@/components/ui/PasswordInput";
-import { authenticate } from "../services/authService";
+import { useAuth } from "@/hooks/useAuth";
 import {
   PROVISIONAL_MIN_PASSWORD_LENGTH,
   validateField,
@@ -15,6 +16,9 @@ import {
 
 export default function AuthForm({ mode }) {
   const signup = mode === "signup";
+  const router = useRouter();
+  const { login, register, isAuthenticated, isLoading, status, refreshUser } =
+    useAuth();
   const [values, setValues] = useState({
     name: "",
     email: "",
@@ -24,18 +28,28 @@ export default function AuthForm({ mode }) {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState("");
-  const [returnTo, setReturnTo] = useState("");
+  const [returnTo, setReturnTo] = useState(null);
   const inFlight = useRef(false);
 
   useEffect(() => {
+    if (isAuthenticated && returnTo !== null)
+      router.replace(returnTo || "/explore");
+  }, [isAuthenticated, returnTo, router]);
+
+  useEffect(() => {
     const value = new URLSearchParams(window.location.search).get("returnTo");
-    if (!value || !value.startsWith("/") || value.startsWith("//")) return;
+    if (!value || !value.startsWith("/") || value.startsWith("//")) {
+      queueMicrotask(() => setReturnTo(""));
+      return;
+    }
     const destination = new URL(value, window.location.origin);
     if (
       destination.origin !== window.location.origin ||
       destination.pathname !== "/explore"
-    )
+    ) {
+      queueMicrotask(() => setReturnTo(""));
       return;
+    }
     queueMicrotask(() =>
       setReturnTo(`${destination.pathname}${destination.search}`),
     );
@@ -83,10 +97,30 @@ export default function AuthForm({ mode }) {
     setSubmitting(true);
     setServerError("");
     try {
-      const result = await authenticate();
-      setServerError(result.error);
-    } catch {
-      setServerError("Something went wrong. Please try again.");
+      const data = { email: values.email.trim(), password: values.password };
+      if (signup) await register({ ...data, display_name: values.name.trim() });
+      else await login(data);
+      router.replace(returnTo || "/explore");
+      router.refresh();
+    } catch (error) {
+      const fieldNames = {
+        display_name: "name",
+        email: "email",
+        password: "password",
+      };
+      const fieldErrors = {};
+      for (const detail of error.details || []) {
+        const field = fieldNames[detail.field?.replace(/^\//, "")];
+        if (field && detail.message) fieldErrors[field] = detail.message;
+      }
+      if (error.code === "EMAIL_TAKEN" && !fieldErrors.email)
+        fieldErrors.email = error.message;
+      setErrors(fieldErrors);
+      setServerError(
+        error.message || "Something went wrong. Please try again.",
+      );
+      const first = Object.keys(fieldErrors)[0];
+      if (first) document.getElementById(`auth-${first}`)?.focus();
     } finally {
       inFlight.current = false;
       setSubmitting(false);
@@ -96,7 +130,7 @@ export default function AuthForm({ mode }) {
   const common = {
     onChange: handleChange,
     onBlur: handleBlur,
-    disabled: submitting,
+    disabled: submitting || isLoading || status === "error",
     required: true,
   };
   return (
@@ -176,6 +210,7 @@ export default function AuthForm({ mode }) {
           type="submit"
           className="auth-submit"
           loading={submitting}
+          disabled={isLoading || status === "error"}
           trailingIcon={ArrowRight}
         >
           {submitting ? "Please wait..." : signup ? "Create account" : "Log in"}
@@ -193,9 +228,14 @@ export default function AuthForm({ mode }) {
           <ArrowRight className="ui-icon" size={14} aria-hidden="true" />
         </Link>
       </p>
-      <p className="auth-integration-note">
-        Account access is not connected yet.
-      </p>
+      {status === "error" && (
+        <p className="auth-integration-note" role="alert">
+          Unable to verify your session.{" "}
+          <button type="button" onClick={() => refreshUser().catch(() => {})}>
+            Try again
+          </button>
+        </p>
+      )}
     </div>
   );
 }
