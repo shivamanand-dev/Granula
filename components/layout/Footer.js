@@ -33,7 +33,8 @@ export default async function Footer() {
       </div>
       <div className="wrap footer-bottom">
         <span>
-          © {new Date().getFullYear()} {BRAND.name}. All rights reserved.
+          {/* ©  */}
+          {new Date().getFullYear()} {BRAND.name}.
         </span>
         <span>Built for creators. Designed for everyone.</span>
       </div>

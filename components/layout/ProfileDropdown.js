@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, UserRound } from "lucide-react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/hooks/useAuth";
 
 export function initials(name = "") {
   return name
@@ -15,6 +17,10 @@ export function initials(name = "") {
 
 export default function ProfileDropdown({ user }) {
   const [open, setOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [error, setError] = useState("");
+  const { logout } = useAuth();
+  const router = useRouter();
   const root = useRef(null);
   const trigger = useRef(null);
   useEffect(() => {
@@ -49,7 +55,9 @@ export default function ProfileDropdown({ user }) {
           {user.image ? (
             <Image src={user.image} alt="" width={34} height={34} unoptimized />
           ) : (
-            initials(user.name) || <UserRound size={18} aria-hidden="true" />
+            initials(user.display_name) || (
+              <UserRound size={18} aria-hidden="true" />
+            )
           )}
         </span>
         <ChevronDown size={14} aria-hidden="true" />
@@ -57,7 +65,7 @@ export default function ProfileDropdown({ user }) {
       {open && (
         <div id="profile-menu" className="profile-menu">
           <div className="profile-details">
-            <strong>{user.name}</strong>
+            <strong>{user.display_name}</strong>
             <span>{user.email}</span>
           </div>
           <button disabled>
@@ -66,9 +74,28 @@ export default function ProfileDropdown({ user }) {
           <button disabled>
             Account settings <small>Coming soon</small>
           </button>
-          <button disabled>
-            Log out <small>Not connected</small>
+          <button
+            disabled={loggingOut}
+            onClick={async () => {
+              if (loggingOut) return;
+              setLoggingOut(true);
+              setError("");
+              try {
+                await logout();
+                router.replace("/login");
+                router.refresh();
+              } catch (problem) {
+                setError(
+                  problem.message || "Unable to log out. Please try again.",
+                );
+              } finally {
+                setLoggingOut(false);
+              }
+            }}
+          >
+            {loggingOut ? "Logging out..." : "Log out"}
           </button>
+          {error && <p role="alert">{error}</p>}
         </div>
       )}
     </div>

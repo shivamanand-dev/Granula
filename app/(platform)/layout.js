@@ -1,13 +1,10 @@
-﻿import Navbar from "@/components/layout/Navbar";
-import AppNavbar from "@/components/layout/AppNavbar";
-import { getSession } from "@/features/auth/services/session";
+﻿import PlatformNavbar from "@/components/layout/PlatformNavbar";
 import "@/features/explore/explore.css";
 
-export default async function PlatformLayout({ children }) {
-  const session = await getSession();
+export default function PlatformLayout({ children }) {
   return (
     <>
-      {session?.user ? <AppNavbar user={session.user} /> : <Navbar />}{" "}
+      <PlatformNavbar />
       {children}
     </>
   );

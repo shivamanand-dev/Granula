@@ -85,6 +85,7 @@
   scrollbar-width: thin;
 }
 .explore-types {
+  position: relative;
   margin-top: 30px;
   gap: 26px;
   border-bottom: 1px solid var(--border-default);
@@ -104,7 +105,21 @@
 }
 .explore-types button[aria-pressed="true"] {
   color: var(--text-primary);
-  border-bottom-color: var(--brand-primary);
+  /* border-bottom-color: var(--gradient-creator-surface); */
+}
+.explore-types.has-indicator button[aria-pressed="true"] {
+  border-bottom-color: var(--transparent);
+}
+.explore-type-indicator {
+  display: none;
+  position: absolute;
+  top: 0;
+  height: 2px;
+  background: var(--gradient-creator-surface);
+  pointer-events: none;
+}
+.explore-types.has-indicator .explore-type-indicator {
+  display: block;
 }
 .explore-types button:disabled {
   cursor: not-allowed;
@@ -115,10 +130,15 @@
   font-weight: 500;
 }
 .explore-topics {
+  position: relative;
   gap: 8px;
   padding: 20px 0 6px;
 }
-.explore-topics button {
+.explore-topics button,
+.topic-label-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
   border: 1px solid var(--border-default);
   border-radius: 20px;
@@ -126,14 +146,52 @@
   color: var(--text-secondary);
   padding: 9px 15px;
   font-size: 11px;
+  white-space: nowrap;
   transition:
     background 0.2s,
     color 0.2s;
 }
+.explore-topics button {
+  position: relative;
+  z-index: 1;
+}
 .explore-topics button[aria-pressed="true"] {
-  background: var(--text-primary);
-  color: var(--text-inverse);
-  border-color: var(--text-primary);
+  background: var(--gradient-creator-surface);
+  color: var(--text-primary);
+  border-color: var(--transparent);
+}
+.explore-topics.has-indicator button[aria-pressed="true"] {
+  background: var(--transparent);
+  color: var(--text-secondary);
+  border-color: var(--transparent);
+}
+.explore-topic-indicator {
+  display: none;
+  position: absolute;
+  border-radius: 20px;
+  background: var(--gradient-creator-surface);
+  pointer-events: none;
+}
+.explore-topic-labels {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  gap: 8px;
+  padding: 20px 0 6px;
+  z-index: 2;
+  pointer-events: none;
+}
+.explore-topics.has-indicator .explore-topic-indicator {
+  display: block;
+}
+.explore-topics.has-indicator .explore-topic-labels {
+  display: flex;
+}
+.explore-topic-labels .topic-label-copy {
+  color: var(--text-primary);
+  border-color: var(--transparent);
 }
 .explore-feed-heading {
   display: flex;

@@ -2,13 +2,17 @@
 
 export function validateField(name, value, values, mode) {
   if (name === "name" && !value.trim()) return "Enter your full name.";
+  if (name === "name" && value.trim().length > 80)
+    return "Use no more than 80 characters.";
   if (name === "email") {
     if (!value.trim()) return "Enter your email address.";
+    if (value.trim().length > 254) return "Use no more than 254 characters.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()))
       return "Enter a valid email address.";
   }
   if (name === "password") {
     if (!value) return "Enter your password.";
+    if (value.length > 128) return "Use no more than 128 characters.";
     if (mode === "signup" && value.length < PROVISIONAL_MIN_PASSWORD_LENGTH)
       return `Use at least ${PROVISIONAL_MIN_PASSWORD_LENGTH} characters.`;
   }
