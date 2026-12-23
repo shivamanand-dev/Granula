@@ -1,16 +1,20 @@
 ﻿"use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Menu, Plus, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import Brand from "./Brand";
 import ProfileDropdown from "./ProfileDropdown";
-import Button from "@/components/ui/Button";
+import CreateDropdown from "./CreateDropdown";
 import { PLATFORM_NAVIGATION } from "@/config/navigation.config";
 import { usePathname } from "next/navigation";
 
 export default function AppNavbar({ user }) {
   const [open, setOpen] = useState(false);
+  const [activeMenu, setActiveMenu] = useState(null);
   const pathname = usePathname();
+  useEffect(() => {
+    queueMicrotask(() => setActiveMenu(null));
+  }, [pathname]);
   return (
     <header className="nav">
       <div className="nav-inner">
@@ -38,21 +42,29 @@ export default function AppNavbar({ user }) {
           )}
         </nav>
         <div className="platform-actions">
-          <Button
-            className="small"
-            disabled
-            leadingIcon={Plus}
-            title="Coming soon"
-          >
-            Create
-          </Button>
-          <ProfileDropdown user={user} />
+          <CreateDropdown
+            open={activeMenu === "desktop-create"}
+            onOpenChange={(next) =>
+              setActiveMenu(next ? "desktop-create" : null)
+            }
+            onNavigate={() => setActiveMenu(null)}
+          />
+          <ProfileDropdown
+            user={user}
+            open={activeMenu === "desktop-profile"}
+            onOpenChange={(next) =>
+              setActiveMenu(next ? "desktop-profile" : null)
+            }
+          />
         </div>
         <button
           className="menu-button"
           aria-label={open ? "Close menu" : "Open menu"}
           aria-expanded={open}
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            setOpen(!open);
+            setActiveMenu(null);
+          }}
         >
           {open ? <X size={24} /> : <Menu size={24} />}
         </button>
@@ -78,11 +90,24 @@ export default function AppNavbar({ user }) {
               </Link>
             ),
           )}
-          <span className="platform-disabled" aria-disabled="true">
-            Create - Coming soon
-          </span>
+          <CreateDropdown
+            open={activeMenu === "mobile-create"}
+            onOpenChange={(next) =>
+              setActiveMenu(next ? "mobile-create" : null)
+            }
+            onNavigate={() => {
+              setActiveMenu(null);
+              setOpen(false);
+            }}
+          />
           <div className="mobile-profile">
-            <ProfileDropdown user={user} />
+            <ProfileDropdown
+              user={user}
+              open={activeMenu === "mobile-profile"}
+              onOpenChange={(next) =>
+                setActiveMenu(next ? "mobile-profile" : null)
+              }
+            />
           </div>
         </nav>
       )}

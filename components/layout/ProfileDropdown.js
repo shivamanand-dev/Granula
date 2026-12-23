@@ -1,9 +1,35 @@
 ﻿"use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, UserRound } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
+import {
+  AnimatePresence,
+  motion,
+  useIsPresent,
+  useReducedMotion,
+} from "motion/react";
+import { getDropdownAnimation } from "@/config/dropdown.animation";
+import "./profile-dropdown.css";
+
+function ProfileMenu({ id, children }) {
+  const reducedMotion = useReducedMotion();
+  const isPresent = useIsPresent();
+
+  return (
+    <motion.div
+      id={id}
+      className="profile-menu"
+      style={{ transformOrigin: "top right" }}
+      aria-hidden={!isPresent}
+      inert={!isPresent}
+      {...getDropdownAnimation(reducedMotion)}
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 export function initials(name = "") {
   return name
@@ -15,22 +41,22 @@ export function initials(name = "") {
     .join("");
 }
 
-export default function ProfileDropdown({ user }) {
-  const [open, setOpen] = useState(false);
+export default function ProfileDropdown({ user, open, onOpenChange }) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
   const { logout } = useAuth();
   const router = useRouter();
   const root = useRef(null);
   const trigger = useRef(null);
+  const menuId = useId();
   useEffect(() => {
     if (!open) return;
     function outside(event) {
-      if (!root.current?.contains(event.target)) setOpen(false);
+      if (!root.current?.contains(event.target)) onOpenChange(false);
     }
     function keyboard(event) {
       if (event.key === "Escape") {
-        setOpen(false);
+        onOpenChange(false);
         trigger.current?.focus();
       }
     }
@@ -40,7 +66,7 @@ export default function ProfileDropdown({ user }) {
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", keyboard);
     };
-  }, [open]);
+  }, [open, onOpenChange]);
   return (
     <div className="profile-dropdown" ref={root}>
       <button
@@ -48,8 +74,8 @@ export default function ProfileDropdown({ user }) {
         className="profile-trigger"
         aria-label="Account menu"
         aria-expanded={open}
-        aria-controls="profile-menu"
-        onClick={() => setOpen(!open)}
+        aria-controls={menuId}
+        onClick={() => onOpenChange(!open)}
       >
         <span className="profile-avatar">
           {user.image ? (
@@ -60,44 +86,46 @@ export default function ProfileDropdown({ user }) {
             )
           )}
         </span>
-        <ChevronDown size={14} aria-hidden="true" />
+        <ChevronDown className="profile-chevron" size={14} aria-hidden="true" />
       </button>
-      {open && (
-        <div id="profile-menu" className="profile-menu">
-          <div className="profile-details">
-            <strong>{user.display_name}</strong>
-            <span>{user.email}</span>
-          </div>
-          <button disabled>
-            My profile <small>Coming soon</small>
-          </button>
-          <button disabled>
-            Account settings <small>Coming soon</small>
-          </button>
-          <button
-            disabled={loggingOut}
-            onClick={async () => {
-              if (loggingOut) return;
-              setLoggingOut(true);
-              setError("");
-              try {
-                await logout();
-                router.replace("/login");
-                router.refresh();
-              } catch (problem) {
-                setError(
-                  problem.message || "Unable to log out. Please try again.",
-                );
-              } finally {
-                setLoggingOut(false);
-              }
-            }}
-          >
-            {loggingOut ? "Logging out..." : "Log out"}
-          </button>
-          {error && <p role="alert">{error}</p>}
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {open && (
+          <ProfileMenu id={menuId}>
+            <div className="profile-details">
+              <strong>{user.display_name}</strong>
+              <span>{user.email}</span>
+            </div>
+            <button disabled>
+              My profile <small>Coming soon</small>
+            </button>
+            <button disabled>
+              Account settings <small>Coming soon</small>
+            </button>
+            <button
+              disabled={loggingOut}
+              onClick={async () => {
+                if (loggingOut) return;
+                setLoggingOut(true);
+                setError("");
+                try {
+                  await logout();
+                  router.replace("/login");
+                  router.refresh();
+                } catch (problem) {
+                  setError(
+                    problem.message || "Unable to log out. Please try again.",
+                  );
+                } finally {
+                  setLoggingOut(false);
+                }
+              }}
+            >
+              {loggingOut ? "Logging out..." : "Log out"}
+            </button>
+            {error && <p role="alert">{error}</p>}
+          </ProfileMenu>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
