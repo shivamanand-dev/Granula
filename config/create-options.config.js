@@ -1,4 +1,4 @@
-import { AudioLines, Image, PenLine, Video } from "lucide-react";
+import { AudioLines, ImagePlus, PenLine, Video } from "lucide-react";
 
 export const CREATE_OPTIONS = Object.freeze([
   {
@@ -10,10 +10,10 @@ export const CREATE_OPTIONS = Object.freeze([
   },
   {
     id: "image",
-    label: "Image",
-    description: "Monetize your visuals.",
-    icon: Image,
-    disabled: true,
+    label: "Create an image",
+    description: "Turn your visuals into value.",
+    icon: ImagePlus,
+    href: "/studio/image/new",
   },
   {
     id: "video",

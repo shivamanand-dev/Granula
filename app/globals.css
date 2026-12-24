@@ -26,6 +26,9 @@ button {
 button:disabled {
   cursor: default;
 }
+[role="alert"] {
+  color: var(--text-error);
+}
 a:focus-visible,
 button:focus-visible {
   outline: 3px solid var(--focus-ring);

@@ -42,4 +42,8 @@ yarn-error.log*
 next-env.d.ts
 
 # docs
-/docs
+/docs/*
+!/docs/image-editor/
+/docs/image-editor/*
+!/docs/image-editor/PHASE_1_COMPLETION.md
+!/docs/image-editor/PHASE_2_COMPLETION.md

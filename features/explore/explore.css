@@ -454,6 +454,9 @@
   padding: 65px 20px;
   color: var(--text-secondary);
 }
+.explore-error {
+  color: var(--text-error);
+}
 .explore-empty h3 {
   color: var(--text-primary);
   font-size: 22px;
@@ -555,7 +558,8 @@
   color: var(--text-secondary);
   font-size: 11px;
 }
-.profile-menu button {
+.profile-menu button,
+.profile-menu a {
   width: 100%;
   display: flex;
   justify-content: space-between;
@@ -567,6 +571,13 @@
   color: var(--text-muted);
   text-align: left;
   font-size: 12px;
+}
+.profile-menu a {
+  color: var(--text-primary);
+  border-radius: 8px;
+}
+.profile-menu a:hover {
+  background: var(--locked-content-background);
 }
 .profile-menu small {
   font-size: 9px;

@@ -241,8 +241,9 @@
   right: 24px;
   bottom: 52px;
   padding: 12px;
-  background: var(--background-surface);
-  border: 1px solid var(--border-default);
+  background: var(--surface-error);
+  color: var(--text-error);
+  border: 1px solid var(--border-error);
   border-radius: 8px;
   font-size: 12px;
 }
@@ -316,7 +317,7 @@
   color: var(--text-inverse);
 }
 .blog-dialog .blog-dialog-error {
-  color: var(--text-primary);
+  color: var(--text-error);
   font-weight: 700;
 }
 @media (max-width: 900px) {

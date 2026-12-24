@@ -2,6 +2,16 @@
   padding-top: 58px;
   padding-bottom: 88px;
 }
+.library-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.library-studio-link {
+  flex-shrink: 0;
+}
 .library-header h1 {
   margin: 16px 0 10px;
   font-size: clamp(38px, 4.5vw, 58px);
@@ -220,6 +230,9 @@
   color: var(--text-secondary);
   text-align: center;
   font-size: 13px;
+}
+.library-error {
+  color: var(--text-error);
 }
 .library-error button {
   color: var(--brand-primary);
