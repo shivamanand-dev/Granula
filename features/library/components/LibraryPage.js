@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowUpRight,
   BookOpen,
   ChevronDown,
   FileText,
@@ -162,12 +163,17 @@ export default function LibraryPage() {
   return (
     <main className="wrap library-page">
       <header className="library-header">
-        <span className="eyebrow">YOUR PERSONAL COLLECTION</span>
-        <h1>My Library</h1>
-        <p>Everything you&apos;ve unlocked, all in one place.</p>
-        <p className="library-sample">
-          Sample collection · These are not your actual purchases.
-        </p>
+        <div>
+          <span className="eyebrow">YOUR PERSONAL COLLECTION</span>
+          <h1>My Library</h1>
+          <p>Everything you&apos;ve unlocked, all in one place.</p>
+          <p className="library-sample">
+            Sample collection · These are not your actual purchases.
+          </p>
+        </div>
+        <Link className="button outline small library-studio-link" href="/studio">
+          Creator Studio <ArrowUpRight size={16} aria-hidden="true" />
+        </Link>
       </header>
       {summary && (
         <section

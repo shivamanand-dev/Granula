@@ -110,6 +110,12 @@
   --text-footer-main-3: var(--color-neutral-66636d);
   --text-footer-note: var(--color-neutral-89838f);
   --text-muted: var(--color-neutral-96939d);
+  --text-warning: var(--color-warning-ink);
+  --surface-warning: var(--color-warning-surface);
+  --border-warning: var(--color-warning-border);
+  --text-error: var(--color-error-ink);
+  --surface-error: var(--color-error-surface);
+  --border-error: var(--color-error-border);
 }
 
 @theme inline {

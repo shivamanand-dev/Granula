@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, UserRound } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -95,6 +96,9 @@ export default function ProfileDropdown({ user, open, onOpenChange }) {
               <strong>{user.display_name}</strong>
               <span>{user.email}</span>
             </div>
+            <Link href="/studio" onClick={() => onOpenChange(false)}>
+              Creator Studio
+            </Link>
             <button disabled>
               My profile <small>Coming soon</small>
             </button>

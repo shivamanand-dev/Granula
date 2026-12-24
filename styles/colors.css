@@ -126,4 +126,12 @@
 
   /* Blue */
   --color-blue-d9e9f7: #d9e9f7;
+
+  /* Accessible feedback */
+  --color-warning-ink: #795000;
+  --color-warning-surface: #fff8e3;
+  --color-warning-border: #ebce80;
+  --color-error-ink: #a32631;
+  --color-error-surface: #fff1f1;
+  --color-error-border: #edb8bb;
 }
