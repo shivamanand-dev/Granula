@@ -1,0 +1,14 @@
+.profile-chevron {
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.profile-trigger[aria-expanded="true"] .profile-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-chevron {
+    transition: none;
+  }
+}
