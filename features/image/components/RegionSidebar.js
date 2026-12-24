@@ -1,6 +1,12 @@
 "use client";
 import { useState } from "react";
-import { Trash2, TriangleAlert } from "lucide-react";
+import {
+  LockKeyhole,
+  Scan,
+  Sparkles,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import {
   formatPricePaise,
   parsePricePaise,
@@ -119,15 +125,29 @@ export default function RegionSidebar({
     metadata.category && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(metadata.category);
   return (
     <aside className="image-sidebar" inert={busy}>
-      <h2>{ai ? "AI Assist" : "Monetized regions"}</h2>
+      <div className="image-sidebar-heading">
+        <span className="image-sidebar-heading-icon" aria-hidden="true">
+          {ai ? <Sparkles size={18} /> : <LockKeyhole size={18} />}
+        </span>
+        <div>
+          <h2>{ai ? "AI Assist" : "Monetized regions"}</h2>
+          <p>
+            {ai
+              ? "Thoughtful suggestions, on your terms"
+              : "Make every detail count"}
+          </p>
+        </div>
+      </div>
       {ai ? (
-        <div className="image-empty">
+        <div className="image-empty image-empty-ai">
+          <Sparkles size={20} aria-hidden="true" />
           <p>AI recommendations are currently unavailable.</p>
           <p>You can continue selecting and pricing regions manually.</p>
         </div>
       ) : (
         <>
           <div className="image-metadata">
+            <h3>Image details</h3>
             <label>
               Title{" "}
               <input
@@ -201,6 +221,9 @@ export default function RegionSidebar({
           </div>
           {regions.length === 0 ? (
             <div className="image-empty">
+              <span className="image-empty-icon" aria-hidden="true">
+                <Scan size={19} />
+              </span>
               <p>No monetized regions yet.</p>
               <p>
                 {uploadRequired

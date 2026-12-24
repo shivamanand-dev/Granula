@@ -444,6 +444,7 @@ export default function ImageEditor() {
         />
         <i />
         <BlurTools
+          toolbarDisabled
           manualActive={tool === "lock"}
           manualDisabled={!source || preview}
           onManual={() => {

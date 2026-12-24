@@ -1,0 +1,57 @@
+.ui-tooltip-anchor {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.ui-tooltip-anchor:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+  border-radius: 7px;
+}
+.ui-tooltip {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: min(260px, calc(100vw - 16px));
+  padding: 13px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--background-surface);
+  color: var(--text-primary);
+  box-shadow: 0 10px 28px var(--shadow-insight);
+  pointer-events: none;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ui-tooltip::before {
+  position: absolute;
+  left: var(--tooltip-pointer);
+  top: -5px;
+  width: 9px;
+  height: 9px;
+  border-top: 1px solid var(--border-default);
+  border-left: 1px solid var(--border-default);
+  background: var(--background-surface);
+  content: "";
+  transform: translateX(-50%) rotate(45deg);
+}
+.ui-tooltip--above::before {
+  top: auto;
+  bottom: -5px;
+  transform: translateX(-50%) rotate(225deg);
+}
+.ui-tooltip-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 650;
+}
+.ui-tooltip-heading svg {
+  flex-shrink: 0;
+  color: var(--text-lock);
+}
+.ui-tooltip-support,
+.ui-tooltip-note {
+  color: var(--text-secondary);
+}
