@@ -230,6 +230,11 @@ function Collection({ userId }) {
           Purchased Content
         </button>
       </div>
+      {view === "purchases" && (
+        <p>
+          <Link href="/library/transactions">View transaction history</Link>
+        </p>
+      )}
       {!loading && !state.error && (
         <section
           className="library-stats"

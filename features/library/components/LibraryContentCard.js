@@ -123,25 +123,53 @@ export default function LibraryContentCard({ post, view, context }) {
             }).format(new Date(date))}
           </p>
         )}
-        {view === "publications" && !isBlog ? (
-          <Link
-            href={`/studio/image/${post.id}`}
-            prefetch={false}
-            className="library-card-action library-card-link"
-          >
-            Manage image
-          </Link>
+        {view === "purchases" ? (
+          <div className="reader-purchase-links">
+            {post.status === "published" && (
+              <Link
+                className="library-card-action library-card-link"
+                href={`/content/${post.id}`}
+                prefetch={false}
+              >
+                Open publication
+              </Link>
+            )}
+            {post.purchasedUnitIds.map((id, index) => (
+              <Link
+                key={id}
+                className="library-card-action library-card-link"
+                prefetch={false}
+                href={`/library/section/${id}?content=${encodeURIComponent(post.id)}&kind=${isBlog ? "text" : "image_region"}`}
+              >
+                Open purchased {isBlog ? "section" : "region"} {index + 1}
+              </Link>
+            ))}
+          </div>
+        ) : view === "publications" && !isBlog ? (
+          <div className="reader-purchase-links">
+            <Link
+              href={`/studio/image/${post.id}`}
+              prefetch={false}
+              className="library-card-action library-card-link"
+            >
+              Manage image
+            </Link>
+            <Link
+              href={`/content/${post.id}`}
+              prefetch={false}
+              className="library-card-action library-card-link"
+            >
+              View publication
+            </Link>
+          </div>
         ) : (
-          <button
-            className="library-card-action"
-            disabled
-            title="Reader view is not yet available"
+          <Link
+            className="library-card-action library-card-link"
+            href={`/content/${post.id}`}
+            prefetch={false}
           >
-            {view === "purchases"
-              ? "Open purchased content"
-              : "View publication"}
-            <span>Coming soon</span>
-          </button>
+            View publication
+          </Link>
         )}
       </div>
     </article>

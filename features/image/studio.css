@@ -31,6 +31,13 @@
   min-width: 0;
   gap: 20px;
 }
+.image-studio-public-link {
+  display: inline-block;
+  margin: 0 18px 18px;
+  color: var(--brand-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
 .image-studio-card {
   display: block;
   width: 100%;

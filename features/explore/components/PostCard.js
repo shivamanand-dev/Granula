@@ -1,5 +1,6 @@
 "use client";
 import { Children, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { FileText, Image as ImageIcon, LockKeyhole } from "lucide-react";
 import {
   getPublicPreview,
@@ -85,58 +86,64 @@ export function PostCard({ post }) {
     .join("");
   return (
     <article className={`explore-card ${isBlog ? "blog-card" : "image-card"}`}>
-      {isBlog ? (
-        <div
-          className="explore-card-media explore-media-placeholder"
-          aria-hidden="true"
-        >
-          <FileText size={28} />
-        </div>
-      ) : (
-        <SafePreview post={post} />
-      )}
-      <div className="explore-card-body">
-        <div className="explore-card-type">
-          {isBlog ? (
-            <FileText size={13} aria-hidden="true" />
-          ) : (
-            <ImageIcon size={13} aria-hidden="true" />
-          )}{" "}
-          {isBlog ? "BLOG" : "IMAGE"}
-          {post.category && (
-            <>
-              <span> / </span>
-              {post.category.toUpperCase()}
-            </>
-          )}
-        </div>
-        <h3>{post.title}</h3>
-        {post.description && (
-          <p className="explore-card-excerpt">{post.description}</p>
+      <Link
+        href={`/content/${post.id}`}
+        prefetch={false}
+        className="explore-card-link"
+        aria-label={`${isBlog ? "Read" : "View"} ${post.title}`}
+      >
+        {isBlog ? (
+          <div
+            className="explore-card-media explore-media-placeholder"
+            aria-hidden="true"
+          >
+            <FileText size={28} />
+          </div>
+        ) : (
+          <SafePreview post={post} />
         )}
-        <div className="explore-creator">
-          <span className="explore-avatar" aria-hidden="true">
-            {initials}
-          </span>
-          <span>{post.creator.display_name}</span>
+        <div className="explore-card-body">
+          <div className="explore-card-type">
+            {isBlog ? (
+              <FileText size={13} aria-hidden="true" />
+            ) : (
+              <ImageIcon size={13} aria-hidden="true" />
+            )}{" "}
+            {isBlog ? "BLOG" : "IMAGE"}
+            {post.category && (
+              <>
+                <span> / </span>
+                {post.category.toUpperCase()}
+              </>
+            )}
+          </div>
+          <h3>{post.title}</h3>
+          {post.description && (
+            <p className="explore-card-excerpt">{post.description}</p>
+          )}
+          <div className="explore-creator">
+            <span className="explore-avatar" aria-hidden="true">
+              {initials}
+            </span>
+            <span>{post.creator.display_name}</span>
+          </div>
+          <div className="explore-card-footer">
+            <span>
+              <LockKeyhole size={13} aria-hidden="true" />{" "}
+              {post.premium_section_count} premium{" "}
+              {isBlog ? "sections" : "regions"}
+            </span>
+            <time dateTime={post.published_at}>
+              {new Intl.DateTimeFormat("en-IN", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+                timeZone: "UTC",
+              }).format(new Date(post.published_at))}
+            </time>
+          </div>
         </div>
-        <div className="explore-card-footer">
-          <span>
-            <LockKeyhole size={13} aria-hidden="true" />{" "}
-            {post.premium_section_count} premium{" "}
-            {isBlog ? "sections" : "regions"}
-          </span>
-          <time dateTime={post.published_at}>
-            {new Intl.DateTimeFormat("en-IN", {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-              timeZone: "UTC",
-            }).format(new Date(post.published_at))}
-          </time>
-        </div>
-        <p className="explore-reader-unavailable">Reader coming soon</p>
-      </div>
+      </Link>
     </article>
   );
 }

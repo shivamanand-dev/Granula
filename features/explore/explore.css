@@ -255,6 +255,14 @@
     transform 0.2s,
     border-color 0.2s;
 }
+.explore-card-link {
+  display: block;
+  color: inherit;
+  border-radius: inherit;
+}
+.explore-card-link:focus-visible {
+  outline-offset: -3px;
+}
 .explore-card:hover {
   transform: translateY(-3px);
   border-color: var(--border-button);

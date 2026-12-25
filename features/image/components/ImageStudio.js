@@ -67,6 +67,9 @@ export default function ImageStudio() {
         <Link className="button dark" href="/studio/image/new">
           Create an image
         </Link>
+        <Link className="button outline" href="/dashboard">
+          View analytics
+        </Link>
       </div>
       {status !== "authenticated" ||
       !user ||

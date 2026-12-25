@@ -254,6 +254,11 @@
   cursor: pointer;
   color: var(--text-primary);
 }
+.reader-purchase-links {
+  display: grid;
+  gap: 6px;
+  margin-top: auto;
+}
 .library-empty {
   display: flex;
   flex-direction: column;

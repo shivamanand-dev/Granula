@@ -121,6 +121,15 @@ export default function StudioImageCard({ item, context }) {
           </span>
         </div>
       </Link>
+      {item.status === "published" && (
+        <Link
+          className="image-studio-public-link"
+          href={`/content/${item.id}`}
+          prefetch={false}
+        >
+          View publication
+        </Link>
+      )}
     </article>
   );
 }

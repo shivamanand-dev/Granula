@@ -146,6 +146,7 @@ export function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       user: state.user,
+      authContext: state.context,
       isAuthenticated: state.status === "authenticated",
       isLoading: state.status === "loading",
       error: state.error,
