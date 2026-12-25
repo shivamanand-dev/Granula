@@ -128,7 +128,7 @@ em {
 }
 .button.dark {
   background: var(--button-primary-background);
-  color: var(--text-inverse);
+  color: var(--button-primary-text);
 }
 .button.dark:hover {
   background: var(--button-primary-background-hover);

@@ -45,14 +45,25 @@ export default function AuthForm({ mode }) {
     const destination = new URL(value, window.location.origin);
     if (
       destination.origin !== window.location.origin ||
-      destination.pathname !== "/explore"
+      (destination.pathname !== "/explore" &&
+        !/^\/content\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          destination.pathname,
+        ))
     ) {
       queueMicrotask(() => setReturnTo(""));
       return;
     }
-    queueMicrotask(() =>
-      setReturnTo(`${destination.pathname}${destination.search}`),
-    );
+    const section = destination.searchParams.get("section");
+    const safeSearch =
+      destination.pathname === "/explore"
+        ? destination.search
+        : section &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+              section,
+            )
+          ? `?section=${section}`
+          : "";
+    queueMicrotask(() => setReturnTo(`${destination.pathname}${safeSearch}`));
   }, []);
 
   function handleChange(event) {

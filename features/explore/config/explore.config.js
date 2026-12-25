@@ -1,7 +1,5 @@
 ﻿export const EXPLORE_CONFIG = Object.freeze({
-  guestPostLimit: 9,
-  initialPostCount: 9,
-  postsPerLoad: 6,
+  pageSize: 10,
   scrollThreshold: 300,
 });
 

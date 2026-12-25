@@ -1,66 +1,149 @@
 "use client";
 import { Children, useEffect, useRef, useState } from "react";
-import Image from "next/image";
+import Link from "next/link";
 import { FileText, Image as ImageIcon, LockKeyhole } from "lucide-react";
-import Arrow from "@/components/ui/Arrow";
+import {
+  getPublicPreview,
+  safePublicPreviewPath,
+} from "../services/explore.service";
+
+function SafePreview({ post }) {
+  const anchor = useRef(null);
+  const [visible, setVisible] = useState(false);
+  const [asset, setAsset] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const path = safePublicPreviewPath(post);
+  useEffect(() => {
+    const node = anchor.current;
+    if (!node || !path) return;
+    if (typeof IntersectionObserver === "undefined") {
+      const timer = setTimeout(() => setVisible(true), 0);
+      return () => clearTimeout(timer);
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          setVisible(true);
+        }
+      },
+      { rootMargin: "300px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [path]);
+  useEffect(() => {
+    if (!visible || !path) return;
+    const controller = new AbortController();
+    let url;
+    getPublicPreview(post, { signal: controller.signal })
+      .then((blob) => {
+        if (controller.signal.aborted) return;
+        url = URL.createObjectURL(blob);
+        setAsset({ path, url });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [visible, path, post]);
+  const url = asset?.path === path && !failed ? asset.url : null;
+  return (
+    <div
+      className={`explore-card-media${url ? " has-preview" : ""}`}
+      ref={anchor}
+    >
+      {url ? (
+        // Public PNG is server-masked and checked by the API client; never the original.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={url}
+          alt={post.title}
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <div
+          className="explore-media-placeholder"
+          aria-label="Image preview unavailable"
+        >
+          <ImageIcon size={28} aria-hidden="true" />
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function PostCard({ post }) {
   const isBlog = post.type === "blog";
-  const initials = post.creator.name
+  const initials = post.creator.display_name
     .split(/\s+/)
     .slice(0, 2)
     .map((word) => word[0])
     .join("");
   return (
     <article className={`explore-card ${isBlog ? "blog-card" : "image-card"}`}>
-      <div
-        className="explore-card-media"
-        style={{ aspectRatio: `${post.media.width} / ${post.media.height}` }}
+      <Link
+        href={`/content/${post.id}`}
+        prefetch={false}
+        className="explore-card-link"
+        aria-label={`${isBlog ? "Read" : "View"} ${post.title}`}
       >
-        <Image
-          src={post.media.src}
-          alt={post.media.alt}
-          fill
-          sizes="(max-width: 420px) 100vw, (max-width: 768px) 50vw, (max-width: 1200px) 33vw, 25vw"
-        />
-      </div>
-      <div className="explore-card-body">
-        <div className="explore-card-type">
-          {isBlog ? (
-            <FileText size={13} aria-hidden="true" />
-          ) : (
-            <ImageIcon size={13} aria-hidden="true" />
-          )}{" "}
-          {isBlog ? "BLOG" : "IMAGE"}
-          <span> / </span>
-          {post.category.toUpperCase()}
-        </div>
-        <h3>{post.title}</h3>
-        <p className="explore-card-excerpt">{post.excerpt}</p>
-        <div className="explore-creator">
-          <span className="explore-avatar" aria-hidden="true">
-            {initials}
-          </span>
-          <span>
-            {post.creator.name}
-            {isBlog && (
+        {isBlog ? (
+          <div
+            className="explore-card-media explore-media-placeholder"
+            aria-hidden="true"
+          >
+            <FileText size={28} />
+          </div>
+        ) : (
+          <SafePreview post={post} />
+        )}
+        <div className="explore-card-body">
+          <div className="explore-card-type">
+            {isBlog ? (
+              <FileText size={13} aria-hidden="true" />
+            ) : (
+              <ImageIcon size={13} aria-hidden="true" />
+            )}{" "}
+            {isBlog ? "BLOG" : "IMAGE"}
+            {post.category && (
               <>
-                {" "}
-                <span className="explore-separator">&middot;</span>{" "}
-                {post.readingTime} min read
+                <span> / </span>
+                {post.category.toUpperCase()}
               </>
             )}
-          </span>
+          </div>
+          <h3>{post.title}</h3>
+          {post.description && (
+            <p className="explore-card-excerpt">{post.description}</p>
+          )}
+          <div className="explore-creator">
+            <span className="explore-avatar" aria-hidden="true">
+              {initials}
+            </span>
+            <span>{post.creator.display_name}</span>
+          </div>
+          <div className="explore-card-footer">
+            <span>
+              <LockKeyhole size={13} aria-hidden="true" />{" "}
+              {post.premium_section_count} premium{" "}
+              {isBlog ? "sections" : "regions"}
+            </span>
+            <time dateTime={post.published_at}>
+              {new Intl.DateTimeFormat("en-IN", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+                timeZone: "UTC",
+              }).format(new Date(post.published_at))}
+            </time>
+          </div>
         </div>
-        <div className="explore-card-footer">
-          <span>
-            <LockKeyhole size={13} aria-hidden="true" /> {post.premiumPartCount}{" "}
-            premium {isBlog ? "sections" : "regions"}
-          </span>
-          <strong>From &#8377;{post.startingPrice}</strong>
-          <Arrow size={15} />
-        </div>
-      </div>
+      </Link>
     </article>
   );
 }

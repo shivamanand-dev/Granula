@@ -248,6 +248,9 @@
   font-size: 12px;
 }
 .blog-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
   width: min(440px, calc(100vw - 40px));
   max-height: 90dvh;
   overflow: auto;
@@ -301,6 +304,7 @@
 }
 .blog-dialog-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 22px;
@@ -314,7 +318,7 @@
 }
 .blog-dialog-actions button[type="submit"] {
   background: var(--button-primary-background);
-  color: var(--text-inverse);
+  color: var(--button-primary-text);
 }
 .blog-dialog .blog-dialog-error {
   color: var(--text-error);

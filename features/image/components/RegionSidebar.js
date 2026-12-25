@@ -1,6 +1,12 @@
 "use client";
 import { useState } from "react";
-import { Trash2, TriangleAlert } from "lucide-react";
+import {
+  LockKeyhole,
+  Scan,
+  Sparkles,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import {
   formatPricePaise,
   parsePricePaise,
@@ -15,6 +21,8 @@ function Inspector({
   update,
   serverMode = false,
   geometryEditable = true,
+  onPendingChange,
+  regionDisabled = false,
 }) {
   const rect = region.selection.rect;
   const [values, setValues] = useState({
@@ -52,6 +60,7 @@ function Inspector({
           : {}),
         price_minor: price,
       });
+      onPendingChange?.(false);
       setError("");
     } catch (problem) {
       setError(problem.message);
@@ -66,11 +75,12 @@ function Inspector({
             {field}
             <input
               value={values[field]}
-              disabled={!geometryEditable}
+              disabled={regionDisabled || !geometryEditable}
               inputMode="numeric"
-              onChange={(event) =>
-                setValues({ ...values, [field]: event.target.value })
-              }
+              onChange={(event) => {
+                onPendingChange?.(true);
+                setValues({ ...values, [field]: event.target.value });
+              }}
             />
           </label>
         ))}
@@ -79,11 +89,13 @@ function Inspector({
         Price (INR)
         <input
           value={values.price}
+          disabled={regionDisabled}
           inputMode="decimal"
           placeholder="Unpriced"
-          onChange={(event) =>
-            setValues({ ...values, price: event.target.value })
-          }
+          onChange={(event) => {
+            onPendingChange?.(true);
+            setValues({ ...values, price: event.target.value });
+          }}
         />
       </label>
       {error && (
@@ -91,7 +103,7 @@ function Inspector({
           {error}
         </p>
       )}
-      <button className="image-action" type="submit">
+      <button className="image-action" type="submit" disabled={regionDisabled}>
         Apply changes
       </button>
     </form>
@@ -112,6 +124,9 @@ export default function RegionSidebar({
   saveMetadata,
   busy = false,
   uploadRequired = false,
+  aiContent,
+  onPendingChange,
+  regionDisabled = false,
 }) {
   const region = regions.find((item) => item.localId === selected);
   const total = regions.reduce((sum, item) => sum + (item.price_minor || 0), 0);
@@ -119,15 +134,31 @@ export default function RegionSidebar({
     metadata.category && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(metadata.category);
   return (
     <aside className="image-sidebar" inert={busy}>
-      <h2>{ai ? "AI Assist" : "Monetized regions"}</h2>
-      {ai ? (
-        <div className="image-empty">
-          <p>AI recommendations are currently unavailable.</p>
-          <p>You can continue selecting and pricing regions manually.</p>
+      <div className="image-sidebar-heading">
+        <span className="image-sidebar-heading-icon" aria-hidden="true">
+          {ai ? <Sparkles size={18} /> : <LockKeyhole size={18} />}
+        </span>
+        <div>
+          <h2>{ai ? "AI Assist" : "Monetized regions"}</h2>
+          <p>
+            {ai
+              ? "Thoughtful suggestions, on your terms"
+              : "Make every detail count"}
+          </p>
         </div>
+      </div>
+      {ai ? (
+        aiContent || (
+          <div className="image-empty image-empty-ai">
+            <Sparkles size={20} aria-hidden="true" />
+            <p>AI recommendations are currently unavailable.</p>
+            <p>You can continue selecting and pricing regions manually.</p>
+          </div>
+        )
       ) : (
         <>
           <div className="image-metadata">
+            <h3>Image details</h3>
             <label>
               Title{" "}
               <input
@@ -201,6 +232,9 @@ export default function RegionSidebar({
           </div>
           {regions.length === 0 ? (
             <div className="image-empty">
+              <span className="image-empty-icon" aria-hidden="true">
+                <Scan size={19} />
+              </span>
               <p>No monetized regions yet.</p>
               <p>
                 {uploadRequired
@@ -247,6 +281,8 @@ export default function RegionSidebar({
               update={update}
               serverMode={serverMode}
               geometryEditable={geometryEditable}
+              onPendingChange={onPendingChange}
+              regionDisabled={regionDisabled}
             />
           )}
           <div className="image-summary">

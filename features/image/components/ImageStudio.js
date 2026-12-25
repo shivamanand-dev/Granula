@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ImagePlus, Images } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getCurrentUser } from "@/lib/api/auth";
 import { listOwnedImages } from "../services/image.service";
+import StudioImageCard from "./StudioImageCard";
+import {
+  groupStudioCards,
+  subscribeToLayout,
+  columnCount,
+  serverColumnCount,
+} from "../utils/studioLayout";
 
 export default function ImageStudio() {
   const { user, status } = useAuth();
@@ -14,6 +22,11 @@ export default function ImageStudio() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const columns = useSyncExternalStore(
+    subscribeToLayout,
+    columnCount,
+    serverColumnCount,
+  );
   useEffect(() => {
     if (status === "guest") router.replace("/login");
   }, [status, router]);
@@ -31,7 +44,7 @@ export default function ImageStudio() {
           signal: abort.signal,
         });
         if (!abort.signal.aborted) {
-          setData({ ...result, ownerId: user.id });
+          setData({ ...result, ownerId: user.id, context: session.context });
           setError("");
         }
       } catch (problem) {
@@ -53,39 +66,49 @@ export default function ImageStudio() {
           <p>Return to your image drafts and published work.</p>
         </div>
         <Link className="button dark" href="/studio/image/new">
-          Create an image
+          <ImagePlus size={17} aria-hidden="true" /> Create an image
         </Link>
       </div>
       {status !== "authenticated" ||
       !user ||
       (data && data.ownerId !== user.id) ? (
-        <p role="status">Loading images...</p>
+        <p className="image-studio-loading" role="status">
+          Loading images...
+        </p>
       ) : error ? (
-        <p role="alert">
+        <p className="image-studio-error" role="alert">
           {error}{" "}
           <button onClick={() => setRetry((value) => value + 1)}>
             Try again
           </button>
         </p>
       ) : !data ? (
-        <p role="status">Loading images...</p>
+        <p className="image-studio-loading" role="status">
+          Loading images...
+        </p>
       ) : !data.results.length ? (
-        <p>No images yet.</p>
+        <div className="image-studio-empty">
+          <span className="image-studio-empty-icon">
+            <Images size={24} aria-hidden="true" />
+          </span>
+          <h2>Your images start here.</h2>
+          <p>
+            When you create an image, you can return to it here to keep working
+            or manage your publication.
+          </p>
+        </div>
       ) : (
         <div className="image-studio-list">
-          {data.results.map((item) => (
-            <article key={item.id}>
-              <div>
-                <h2>{item.title}</h2>
-                <p>
-                  {item.status} · {item.section_count} regions · Updated{" "}
-                  {new Date(item.updated_at).toLocaleDateString("en-IN", {
-                    timeZone: "UTC",
-                  })}
-                </p>
-              </div>
-              <Link href={`/studio/image/${item.id}`}>Continue editing</Link>
-            </article>
+          {groupStudioCards(data.results, columns).map((items, index) => (
+            <div className="image-studio-column" key={index}>
+              {items.map((item) => (
+                <StudioImageCard
+                  key={item.id}
+                  item={item}
+                  context={data.context}
+                />
+              ))}
+            </div>
           ))}
         </div>
       )}

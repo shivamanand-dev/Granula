@@ -1,0 +1,48 @@
+.unavailable-state {
+  display: grid;
+  min-height: min(75dvh, 720px);
+  place-items: center;
+  padding: 48px 24px 80px;
+}
+.unavailable-card {
+  width: min(100%, 590px);
+  padding: clamp(30px, 6vw, 60px);
+  border: 1px solid var(--border-default);
+  border-radius: 24px;
+  background: var(--background-surface);
+  text-align: center;
+}
+.unavailable-icon {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  margin: 0 auto 24px;
+  border-radius: 20px;
+  background: var(--gradient-creator-surface);
+  color: var(--brand-primary);
+}
+.unavailable-card h1 {
+  margin: 14px 0;
+  color: var(--text-primary);
+  font-size: clamp(32px, 4vw, 46px);
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+}
+.unavailable-card p {
+  max-width: 400px;
+  margin: 0 auto;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.8;
+}
+.unavailable-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 28px;
+}
+.not-found-brand {
+  padding: 30px clamp(24px, 5vw, 64px) 0;
+}

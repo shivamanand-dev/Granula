@@ -75,6 +75,11 @@ export async function getOwnedImage(contentId, { context, signal } = {}) {
     data.id !== contentId ||
     data.type !== "image" ||
     !["draft", "published", "unpublished"].includes(data.status) ||
+    !Object.hasOwn(data, "first_published_at") ||
+    (data.status === "draft" && data.first_published_at !== null) ||
+    (data.status !== "draft" &&
+      (typeof data.first_published_at !== "string" ||
+        !Number.isFinite(Date.parse(data.first_published_at)))) ||
     !Array.isArray(data.sections) ||
     !Number.isSafeInteger(data.image?.width) ||
     data.image.width <= 0 ||
@@ -167,5 +172,122 @@ export function deleteSection(contentId, sectionId, options) {
   return mutation(`${path(contentId)}/sections/${id(sectionId)}`, {
     ...options,
     method: "DELETE",
+  });
+}
+
+export async function getImagePreview(content, { context, signal } = {}) {
+  const response = await apiRequest(`${path(content.id)}/preview`, { signal });
+  checkContext(response, context);
+  const data = checkRevision(response);
+  if (data.revision !== content.revision)
+    throw new ApiError("The preview is out of date.", {
+      code: "STALE_REVISION",
+    });
+  const expectedUrl = `/api/v1/studio/contents/${content.id}/preview-image/?revision=${content.revision}`;
+  if (
+    data.id !== content.id ||
+    data.type !== "image" ||
+    data.revision !== content.revision ||
+    data.status !== content.status ||
+    data.title !== content.title ||
+    data.description !== content.description ||
+    data.image?.width !== content.image.width ||
+    data.image?.height !== content.image.height ||
+    data.image?.preview_url !== expectedUrl ||
+    !Array.isArray(data.sections) ||
+    data.sections.length !== content.sections.length
+  )
+    throw new ApiError("The preview does not match the saved draft.", {
+      code: "INVALID_RESPONSE",
+    });
+  const seen = new Set();
+  for (const section of data.sections) {
+    const owner = content.sections.find((item) => item.id === section.id);
+    if (
+      !owner ||
+      seen.has(section.id) ||
+      section.kind !== "image_region" ||
+      section.access !== "locked" ||
+      section.currency !== "INR" ||
+      section.price_minor !== owner.price_minor ||
+      !validRect(section.rect, data.image.width, data.image.height) ||
+      ["x", "y", "width", "height"].some(
+        (key) => section.rect[key] !== owner.selection.rect[key],
+      )
+    )
+      throw new ApiError("Invalid protected preview region.", {
+        code: "INVALID_RESPONSE",
+      });
+    seen.add(section.id);
+  }
+  return {
+    id: data.id,
+    title: data.title,
+    description: data.description,
+    revision: data.revision,
+    status: data.status,
+    image: {
+      width: data.image.width,
+      height: data.image.height,
+      preview_url: expectedUrl,
+    },
+    sections: data.sections.map((section) => ({
+      id: section.id,
+      kind: section.kind,
+      rect: {
+        x: section.rect.x,
+        y: section.rect.y,
+        width: section.rect.width,
+        height: section.rect.height,
+      },
+      price_minor: section.price_minor,
+      currency: section.currency,
+      access: section.access,
+    })),
+  };
+}
+
+export async function getSafePreviewImage(
+  contentId,
+  revision,
+  { context, signal } = {},
+) {
+  if (!Number.isSafeInteger(revision) || revision < 1)
+    throw new ApiError("Invalid preview revision.");
+  const response = await apiRequest(
+    `${path(contentId)}/preview-image?revision=${revision}`,
+    { responseType: "png", signal },
+  );
+  checkContext(response, context);
+  if (response.headers.get("X-Content-Revision") !== String(revision))
+    throw new ApiError("The preview is out of date.", {
+      code: "STALE_REVISION",
+    });
+  return response.data;
+}
+
+/** Only the documented, revision-pinned owner-safe URL may be used in Studio. */
+export function studioPreviewRevision(item) {
+  if (
+    !item ||
+    item.type !== "image" ||
+    !UUID.test(item.id || "") ||
+    !Number.isSafeInteger(item.revision) ||
+    item.revision < 1
+  )
+    return null;
+  return item.preview_url ===
+    `/api/v1/studio/contents/${item.id}/preview-image/?revision=${item.revision}`
+    ? item.revision
+    : null;
+}
+
+export function publishImage(contentId, options) {
+  return mutation(`${path(contentId)}/publish`, { ...options, method: "POST" });
+}
+export function unpublishImage(contentId, options) {
+  return mutation(`${path(contentId)}/unpublish`, {
+    ...options,
+    method: "POST",
   });
 }

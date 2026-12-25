@@ -34,7 +34,13 @@ export default function AppNavbar({ user }) {
               <Link
                 key={item.label}
                 href={item.href}
-                aria-current={pathname === item.href ? "page" : undefined}
+                aria-current={
+                  pathname === item.href ||
+                  (item.href === "/dashboard" &&
+                    pathname.startsWith("/dashboard/"))
+                    ? "page"
+                    : undefined
+                }
               >
                 {item.label}
               </Link>
@@ -84,6 +90,13 @@ export default function AppNavbar({ user }) {
               <Link
                 key={item.label}
                 href={item.href}
+                aria-current={
+                  pathname === item.href ||
+                  (item.href === "/dashboard" &&
+                    pathname.startsWith("/dashboard/"))
+                    ? "page"
+                    : undefined
+                }
                 onClick={() => setOpen(false)}
               >
                 {item.label}

@@ -24,3 +24,9 @@ Published and unpublished content uses the server-confirmed first-publication fr
 ## Phase 3 prerequisites
 
 Verify contract approval, proxy/session behavior and core workflows against an authorized staging deployment. Complete the outstanding Phase 2 recovery and server history gaps and confirm `/config/` availability before using server price limits or enabling provider-gated AI. Continue to use the approved region service and canonical revision for any future recommendation acceptance.
+
+Phase 3 integration work is recorded separately in [PHASE_3_COMPLETION.md](PHASE_3_COMPLETION.md). AI execution remains disabled; the Phase 2 recovery and server-history limitations remain open.
+
+Phase 4 lifecycle and preview work is recorded in [PHASE_4_COMPLETION.md](PHASE_4_COMPLETION.md); its lifecycle-specific reconciliation does not resolve all Phase 2 recovery gaps.
+
+Subsequent frontend history, conflict and upload-recovery work is described in [PHASE_4_1_COMPLETION.md](PHASE_4_1_COMPLETION.md). Earlier limitations above record the state at Phase 2 completion, not the current implementation.
