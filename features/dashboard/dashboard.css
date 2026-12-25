@@ -11,6 +11,10 @@
 .dashboard-layout.is-collapsed {
   grid-template-columns: 72px minmax(0, 1fr);
 }
+.dashboard-layout.is-unauthenticated,
+.dashboard-layout.is-collapsed.is-unauthenticated {
+  grid-template-columns: minmax(0, 1fr);
+}
 .dash-sidebar {
   position: sticky;
   top: 70px;

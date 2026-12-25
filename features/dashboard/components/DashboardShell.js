@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { dashboardAccess } from "../utils/dashboardAccess";
 import Tooltip from "@/components/ui/Tooltip";
 
 const analytics = [
@@ -102,7 +103,8 @@ function Drawer({ close }) {
   );
 }
 export default function DashboardShell({ children }) {
-  const { status, user, authContext, refreshUser } = useAuth();
+  const { status, user } = useAuth();
+  const authenticated = dashboardAccess(status, user) === "ready";
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const trigger = useRef(null);
@@ -110,78 +112,51 @@ export default function DashboardShell({ children }) {
     setDrawer(false);
     requestAnimationFrame(() => trigger.current?.focus());
   }
-  if (status === "loading")
-    return (
-      <main className="dash-auth" role="status">
-        Restoring your session...
-      </main>
-    );
-  if (status === "error")
-    return (
-      <main className="dash-auth" role="alert">
-        <h1>Unable to restore your session</h1>
-        <p>Please try again to view your analytics.</p>
-        <button
-          type="button"
-          className="button outline"
-          onClick={() => refreshUser().catch(() => {})}
-        >
-          Try again
-        </button>
-      </main>
-    );
-  if (status !== "authenticated" || !user?.id)
-    return (
-      <main className="dash-auth">
-        <h1>Creator dashboard</h1>
-        <p>Sign in to view your analytics.</p>
-        <Link href="/login" className="button dark">
-          Log in
-        </Link>
-      </main>
-    );
   return (
     <div
-      className={`dashboard-layout${collapsed ? " is-collapsed" : ""}`}
-      key={`${user.id}:${authContext}`}
+      className={`dashboard-layout${collapsed ? " is-collapsed" : ""}${authenticated ? "" : " is-unauthenticated"}`}
     >
-      <aside className="dash-sidebar">
-        <div className="dash-sidebar-top">
-          <span className="dash-brand-mark">
-            <ChartNoAxesCombined size={19} />
-          </span>
-          <div className="dash-sidebar-title">
-            <strong>Creator workspace</strong>
-            <span>Your analytics</span>
+      {authenticated && (
+        <aside className="dash-sidebar">
+          <div className="dash-sidebar-top">
+            <span className="dash-brand-mark">
+              <ChartNoAxesCombined size={19} />
+            </span>
+            <div className="dash-sidebar-title">
+              <strong>Creator workspace</strong>
+              <span>Your analytics</span>
+            </div>
           </div>
-        </div>
-        <Navigation collapsed={collapsed} />
-        <button
-          className="dash-collapse"
-          type="button"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed((value) => !value)}
-        >
-          {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-          <span>Collapse sidebar</span>
-        </button>
-      </aside>
-      <div className="dashboard-main">
-        <div className="dash-mobile-bar">
+          <Navigation collapsed={collapsed} />
           <button
-            ref={trigger}
+            className="dash-collapse"
             type="button"
-            onClick={() => setDrawer(true)}
-            aria-label="Open dashboard navigation"
-            aria-haspopup="dialog"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed((value) => !value)}
           >
-            <Menu size={20} /> <span>Creator workspace</span>
+            {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+            <span>Collapse sidebar</span>
           </button>
-        </div>
+        </aside>
+      )}
+      <div className="dashboard-main">
+        {authenticated && (
+          <div className="dash-mobile-bar">
+            <button
+              ref={trigger}
+              type="button"
+              onClick={() => setDrawer(true)}
+              aria-label="Open dashboard navigation"
+              aria-haspopup="dialog"
+            >
+              <Menu size={20} /> <span>Creator workspace</span>
+            </button>
+          </div>
+        )}
         {children}
       </div>
-      {drawer && <Drawer close={closeDrawer} />}
+      {authenticated && drawer && <Drawer close={closeDrawer} />}
     </div>
   );
 }

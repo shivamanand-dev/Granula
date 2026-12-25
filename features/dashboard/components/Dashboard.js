@@ -14,6 +14,8 @@ import { presetRange, sumDaily, formatINR, utcToday } from "../utils/analytics";
 import { dateRangeValid } from "@/features/reader/services/account.service";
 import { UUID } from "@/features/reader/services/content.service";
 import TrendChart from "./TrendChart";
+import { useAuth } from "@/hooks/useAuth";
+import { dashboardAccess } from "../utils/dashboardAccess";
 
 const number = new Intl.NumberFormat("en-IN");
 function ErrorState({ message, retry }) {
@@ -564,7 +566,7 @@ function SectionDetail({ contentId }) {
   );
 }
 
-export default function Dashboard({ section, contentId }) {
+function DashboardContent({ section, contentId }) {
   if (section === "overview" || section === "earnings")
     return <TrendPage earningsOnly={section === "earnings"} />;
   if (section === "sections" && contentId)
@@ -585,5 +587,47 @@ export default function Dashboard({ section, contentId }) {
         variant={section === "sections" ? "selection" : "full"}
       />
     </main>
+  );
+}
+
+export default function Dashboard({ section, contentId }) {
+  const { status, user, authContext, refreshUser } = useAuth();
+  const access = dashboardAccess(status, user);
+  if (access === "loading")
+    return (
+      <main className="dash-auth" role="status">
+        Restoring your session...
+      </main>
+    );
+  if (access === "error")
+    return (
+      <main className="dash-auth" role="alert">
+        <h1>Unable to restore your session</h1>
+        <p>Please try again to view your analytics.</p>
+        <button
+          type="button"
+          className="button outline"
+          onClick={() => refreshUser().catch(() => {})}
+        >
+          Try again
+        </button>
+      </main>
+    );
+  if (access !== "ready")
+    return (
+      <main className="dash-auth">
+        <h1>Creator dashboard</h1>
+        <p>Sign in to view your analytics.</p>
+        <Link href="/login" className="button dark">
+          Log in
+        </Link>
+      </main>
+    );
+  return (
+    <DashboardContent
+      key={`${user.id}:${authContext}`}
+      section={section}
+      contentId={contentId}
+    />
   );
 }
