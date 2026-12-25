@@ -84,6 +84,7 @@ export default function AppNavbar({ user }) {
               <Link
                 key={item.label}
                 href={item.href}
+                aria-current={pathname === item.href ? "page" : undefined}
                 onClick={() => setOpen(false)}
               >
                 {item.label}

@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ImagePlus, Images } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getCurrentUser } from "@/lib/api/auth";
 import { listOwnedImages } from "../services/image.service";
@@ -65,27 +66,37 @@ export default function ImageStudio() {
           <p>Return to your image drafts and published work.</p>
         </div>
         <Link className="button dark" href="/studio/image/new">
-          Create an image
-        </Link>
-        <Link className="button outline" href="/dashboard">
-          View analytics
+          <ImagePlus size={17} aria-hidden="true" /> Create an image
         </Link>
       </div>
       {status !== "authenticated" ||
       !user ||
       (data && data.ownerId !== user.id) ? (
-        <p role="status">Loading images...</p>
+        <p className="image-studio-loading" role="status">
+          Loading images...
+        </p>
       ) : error ? (
-        <p role="alert">
+        <p className="image-studio-error" role="alert">
           {error}{" "}
           <button onClick={() => setRetry((value) => value + 1)}>
             Try again
           </button>
         </p>
       ) : !data ? (
-        <p role="status">Loading images...</p>
+        <p className="image-studio-loading" role="status">
+          Loading images...
+        </p>
       ) : !data.results.length ? (
-        <p>No images yet.</p>
+        <div className="image-studio-empty">
+          <span className="image-studio-empty-icon">
+            <Images size={24} aria-hidden="true" />
+          </span>
+          <h2>Your images start here.</h2>
+          <p>
+            When you create an image, you can return to it here to keep working
+            or manage your publication.
+          </p>
+        </div>
       ) : (
         <div className="image-studio-list">
           {groupStudioCards(data.results, columns).map((items, index) => (
