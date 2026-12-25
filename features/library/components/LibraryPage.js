@@ -34,7 +34,12 @@ import {
   selectLibraryItems,
 } from "../utils/libraryData";
 import LibraryContentCard from "./LibraryContentCard";
-import { groupStudioCards } from "@/features/image/utils/studioLayout";
+import {
+  groupStudioCards,
+  subscribeToLayout,
+  columnCount,
+  serverColumnCount,
+} from "@/features/image/utils/studioLayout";
 
 const icons = {
   all: LayoutGrid,
@@ -50,31 +55,10 @@ const currency = new Intl.NumberFormat("en-IN", {
 });
 const EMPTY_ITEMS = [];
 
-function subscribeToLayout(onChange) {
-  const phone = window.matchMedia("(max-width: 650px)");
-  const tablet = window.matchMedia("(max-width: 900px)");
-  phone.addEventListener("change", onChange);
-  tablet.addEventListener("change", onChange);
-  return () => {
-    phone.removeEventListener("change", onChange);
-    tablet.removeEventListener("change", onChange);
-  };
-}
-
-function columnCount() {
-  if (window.matchMedia("(max-width: 650px)").matches) return 1;
-  if (window.matchMedia("(max-width: 900px)").matches) return 2;
-  return 3;
-}
-
-function serverColumnCount() {
-  return 3;
-}
-
 function Skeleton() {
   return (
     <div className="library-grid" aria-hidden="true">
-      {[0, 1, 2].map((item) => (
+      {[0, 1, 2, 3].map((item) => (
         <div className="library-skeleton" key={item}>
           <div />
           <span />

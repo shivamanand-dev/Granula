@@ -7,26 +7,12 @@ import { useAuth } from "@/hooks/useAuth";
 import { getCurrentUser } from "@/lib/api/auth";
 import { listOwnedImages } from "../services/image.service";
 import StudioImageCard from "./StudioImageCard";
-import { groupStudioCards } from "../utils/studioLayout";
-
-function subscribeToLayout(onChange) {
-  const phone = window.matchMedia("(max-width: 650px)");
-  const tablet = window.matchMedia("(max-width: 900px)");
-  phone.addEventListener("change", onChange);
-  tablet.addEventListener("change", onChange);
-  return () => {
-    phone.removeEventListener("change", onChange);
-    tablet.removeEventListener("change", onChange);
-  };
-}
-function columnCount() {
-  if (window.matchMedia("(max-width: 650px)").matches) return 1;
-  if (window.matchMedia("(max-width: 900px)").matches) return 2;
-  return 3;
-}
-function serverColumnCount() {
-  return 3;
-}
+import {
+  groupStudioCards,
+  subscribeToLayout,
+  columnCount,
+  serverColumnCount,
+} from "../utils/studioLayout";
 
 export default function ImageStudio() {
   const { user, status } = useAuth();

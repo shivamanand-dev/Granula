@@ -116,12 +116,12 @@
 }
 .library-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 20px;
 }
 .library-masonry {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 20px;
 }
 .library-masonry-column {
@@ -331,6 +331,12 @@
   }
   to {
     opacity: 1;
+  }
+}
+@media (max-width: 1200px) {
+  .library-masonry,
+  .library-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 900px) {
