@@ -245,6 +245,17 @@ function ReaderBody({ contentId, status, userId }) {
         Loading content...
       </main>
     );
+  const firstLockedFragment = new Map();
+  if (detail.type === "blog") {
+    for (const block of detail.blocks)
+      block.fragments.forEach((fragment, index) => {
+        if (
+          fragment.kind === "locked" &&
+          !firstLockedFragment.has(fragment.section_id)
+        )
+          firstLockedFragment.set(fragment.section_id, `${block.id}:${index}`);
+      });
+  }
   return (
     <main className="wrap reader-page">
       <Link href="/explore" className="reader-back">
@@ -404,6 +415,11 @@ function ReaderBody({ contentId, status, userId }) {
                     );
                     return part ? (
                       <Runs key={index} runs={part.runs} />
+                    ) : firstLockedFragment.get(fragment.section_id) !==
+                      `${block.id}:${index}` ? (
+                      <span key={index} className="reader-text-lock">
+                        Locked section continued
+                      </span>
                     ) : (
                       <button
                         key={index}

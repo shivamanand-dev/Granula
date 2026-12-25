@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { getCurrentUser } from "@/lib/api/auth";
 import { listOwnedImages } from "../services/image.service";
 import StudioImageCard from "./StudioImageCard";
+import BlogStudioList from "@/features/blog-editor/components/BlogStudioList";
 import {
   groupStudioCards,
   subscribeToLayout,
@@ -135,6 +136,7 @@ export default function ImageStudio() {
           </button>
         </div>
       )}
+      <BlogStudioList />
     </main>
   );
 }

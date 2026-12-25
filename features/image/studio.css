@@ -91,6 +91,54 @@
   font-size: 12px;
   font-weight: 600;
 }
+.studio-blogs {
+  margin-top: 56px;
+  padding-top: 30px;
+  border-top: 1px solid var(--border-default);
+}
+.studio-blogs-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.studio-blogs-heading h2 {
+  margin: 8px 0 0;
+  font-size: 24px;
+  letter-spacing: -0.035em;
+}
+.studio-blogs-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+.studio-blogs-list article {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--background-surface);
+}
+.studio-blogs-list article div {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+  min-width: 160px;
+}
+.studio-blogs-list article span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-transform: capitalize;
+}
+.studio-blogs-list article a {
+  color: var(--brand-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
 .image-studio-card {
   display: block;
   width: 100%;
