@@ -470,16 +470,18 @@ export default function ImageEditor() {
   return (
     <div className="image-editor">
       <header className="image-header">
-        <Link
-          href="/explore"
-          aria-label="Back to Explore"
-          onClick={(event) => {
+        <button
+          type="button"
+          aria-label="Go back"
+          onClick={() => {
             if (source && !window.confirm("Discard this unsaved local draft?"))
-              event.preventDefault();
+              return;
+            if (window.history.length > 1) router.back();
+            else router.replace("/explore");
           }}
         >
           <ArrowLeft size={18} />
-        </Link>
+        </button>
         <strong>Create an image</strong>
         <span className="image-local-state">Unsaved local draft</span>
         <div className="image-header-actions">
