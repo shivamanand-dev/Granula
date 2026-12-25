@@ -1,66 +1,148 @@
-import Image from "next/image";
-import { LockKeyholeOpen } from "lucide-react";
+"use client";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { FileText, Image as ImageIcon, LockKeyholeOpen } from "lucide-react";
+import {
+  getSafePreviewImage,
+  studioPreviewRevision,
+} from "../../image/services/image.service";
 
-export default function LibraryContentCard({ post }) {
+function SafeThumbnail({ item, context }) {
+  const anchor = useRef(null);
+  const [visible, setVisible] = useState(false);
+  const [asset, setAsset] = useState(null);
+  const revision = studioPreviewRevision(item);
+  useEffect(() => {
+    if (!anchor.current) return;
+    if (typeof IntersectionObserver === "undefined") {
+      queueMicrotask(() => setVisible(true));
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(anchor.current);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!visible || revision === null || !context) return;
+    const controller = new AbortController();
+    let url;
+    getSafePreviewImage(item.id, revision, {
+      context,
+      signal: controller.signal,
+    })
+      .then((blob) => {
+        if (!controller.signal.aborted) {
+          url = URL.createObjectURL(blob);
+          setAsset({ url, id: item.id, revision, context });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [visible, revision, context, item.id]);
+  const url =
+    asset?.id === item.id &&
+    asset.revision === revision &&
+    asset.context === context
+      ? asset.url
+      : null;
+  const Icon = item.type === "image" ? ImageIcon : FileText;
+  return (
+    <div className="library-card-media" ref={anchor}>
+      {url /* Authenticated, revision-pinned safe image; never the original. */ ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt={item.title} />
+      ) : (
+        <div className="library-card-placeholder">
+          <Icon size={28} aria-hidden="true" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function LibraryContentCard({ post, view, context }) {
   const isBlog = post.type === "blog";
-  const count = post.purchasedUnitIds.length;
-  const total = post.premiumPartCount;
-  const validCount = Number.isSafeInteger(total) && total > 0 && count <= total;
-  const unit = isBlog ? "sections" : "regions";
-  const label = validCount
-    ? count === total
-      ? `All ${unit} unlocked`
-      : `${count} of ${total} ${unit} unlocked`
-    : `${count} ${unit} unlocked`;
-  const date = new Intl.DateTimeFormat("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(post.lastPurchasedAt));
-
+  const date =
+    view === "publications" ? post.published_at : post.lastPurchasedAt;
+  const validDate = Number.isFinite(Date.parse(date));
   return (
     <article className="library-card">
-      <div className="library-card-media">
-        <Image
-          src={post.media.src}
-          alt={post.media.alt}
-          fill
-          sizes="(max-width: 650px) 100vw, (max-width: 900px) 50vw, 33vw"
-        />
-      </div>
+      <SafeThumbnail
+        item={post}
+        context={view === "publications" ? context : null}
+      />
       <div className="library-card-body">
         <p className="library-card-type">
-          {isBlog ? "BLOG" : "IMAGE"} <span> / </span>{" "}
-          {post.category.toUpperCase()}
+          {isBlog ? "BLOG" : "IMAGE"}
+          {post.category && (
+            <>
+              {" "}
+              <span> / </span> {post.category.toUpperCase()}
+            </>
+          )}
         </p>
         <h3>{post.title}</h3>
-        <p className="library-card-creator">By {post.creator.name}</p>
-        <div className="library-card-ownership">
-          <LockKeyholeOpen size={15} aria-hidden="true" />
-          <span>{label}</span>
-        </div>
-        {validCount && (
-          <div
-            className="library-progress"
-            role="progressbar"
-            aria-label={`${label}, ownership progress`}
-            aria-valuemin={0}
-            aria-valuemax={total}
-            aria-valuenow={count}
-          >
-            <span style={{ width: `${(count / total) * 100}%` }} />
-          </div>
+        {post.description && (
+          <p className="library-card-creator">{post.description}</p>
         )}
-        <p className="library-card-date">Unlocked on {date}</p>
-        <button
-          className="library-card-action"
-          disabled
-          title="Reader view is not yet available"
-        >
-          {isBlog ? "Continue reading" : "View image"}
-          <span>Coming soon</span>
-        </button>
+        {view === "purchases" && post.creator?.display_name && (
+          <p className="library-card-creator">By {post.creator.display_name}</p>
+        )}
+        {view === "purchases" ? (
+          <div className="library-card-ownership">
+            <LockKeyholeOpen size={15} aria-hidden="true" />
+            {post.purchasedUnitIds.length} {isBlog ? "sections" : "regions"}{" "}
+            unlocked
+          </div>
+        ) : (
+          Number.isSafeInteger(post.section_count) && (
+            <div className="library-card-ownership">
+              {post.section_count} premium {isBlog ? "sections" : "regions"}
+            </div>
+          )
+        )}
+        {validDate && (
+          <p className="library-card-date">
+            {view === "publications" ? "Published" : "Unlocked"} on{" "}
+            {new Intl.DateTimeFormat("en-IN", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+              timeZone: "UTC",
+            }).format(new Date(date))}
+          </p>
+        )}
+        {view === "publications" && !isBlog ? (
+          <Link
+            href={`/studio/image/${post.id}`}
+            prefetch={false}
+            className="library-card-action library-card-link"
+          >
+            Manage image
+          </Link>
+        ) : (
+          <button
+            className="library-card-action"
+            disabled
+            title="Reader view is not yet available"
+          >
+            {view === "purchases"
+              ? "Open purchased content"
+              : "View publication"}
+            <span>Coming soon</span>
+          </button>
+        )}
       </div>
     </article>
   );

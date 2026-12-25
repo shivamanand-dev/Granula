@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -17,10 +23,18 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
+import { getCurrentUser } from "@/lib/api/auth";
 import useSlidingIndicator from "@/features/explore/hooks/useSlidingIndicator";
 import { LIBRARY_CONFIG, LIBRARY_TYPES } from "../config/library.config";
-import { loadLibrary } from "../services/library.actions";
+import { fetchLibraryRecords } from "../services/library.service";
+import {
+  publicationRecords,
+  purchaseRecords,
+  selectLibraryItems,
+} from "../utils/libraryData";
 import LibraryContentCard from "./LibraryContentCard";
+import { groupStudioCards } from "@/features/image/utils/studioLayout";
 
 const icons = {
   all: LayoutGrid,
@@ -34,6 +48,28 @@ const currency = new Intl.NumberFormat("en-IN", {
   currency: "INR",
   maximumFractionDigits: 2,
 });
+const EMPTY_ITEMS = [];
+
+function subscribeToLayout(onChange) {
+  const phone = window.matchMedia("(max-width: 650px)");
+  const tablet = window.matchMedia("(max-width: 900px)");
+  phone.addEventListener("change", onChange);
+  tablet.addEventListener("change", onChange);
+  return () => {
+    phone.removeEventListener("change", onChange);
+    tablet.removeEventListener("change", onChange);
+  };
+}
+
+function columnCount() {
+  if (window.matchMedia("(max-width: 650px)").matches) return 1;
+  if (window.matchMedia("(max-width: 900px)").matches) return 2;
+  return 3;
+}
+
+function serverColumnCount() {
+  return 3;
+}
 
 function Skeleton() {
   return (
@@ -49,146 +85,177 @@ function Skeleton() {
   );
 }
 
-export default function LibraryPage() {
+function Collection({ userId }) {
+  const [view, setView] = useState("publications");
   const [type, setType] = useState("all");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("recent");
-  const [feed, setFeed] = useState({
-    posts: [],
-    hasMore: false,
-    nextCursor: null,
+  const [visible, setVisible] = useState(LIBRARY_CONFIG.initialPostCount);
+  const [state, setState] = useState({
+    loading: true,
+    items: [],
+    context: null,
+    view: null,
   });
-  const [summary, setSummary] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const sequence = useRef(0);
-  const pending = useRef(false);
   const sentinel = useRef(null);
+  const columns = useSyncExternalStore(
+    subscribeToLayout,
+    columnCount,
+    serverColumnCount,
+  );
   const { containerRef, indicatorRef } = useSlidingIndicator(type);
 
   useEffect(() => {
-    const request = ++sequence.current;
-    pending.current = true;
-    queueMicrotask(() => {
-      if (request === sequence.current) {
-        setLoading(true);
-        setError("");
-        setLoadingMore(false);
-      }
-    });
-    loadLibrary({
-      type,
-      query,
-      sort,
-      cursor: 0,
-      pageSize: LIBRARY_CONFIG.initialPostCount,
-    })
-      .then((result) => {
-        if (request !== sequence.current) return;
-        setFeed(result);
-        setSummary(result.summary);
-      })
-      .catch(() => {
-        if (request === sequence.current)
-          setError("We couldn't load your library. Please try again.");
-      })
-      .finally(() => {
-        if (request === sequence.current) {
-          pending.current = false;
-          setLoading(false);
-        }
-      });
-    return () => {
-      sequence.current += 1;
-      pending.current = false;
-    };
-  }, [type, query, sort, retry]);
-
-  const loadMore = useCallback(async () => {
-    if (pending.current || !feed.hasMore || loading || error) return;
-    pending.current = true;
-    setLoadingMore(true);
-    const request = sequence.current;
-    try {
-      const result = await loadLibrary({
-        type,
-        query,
-        sort,
-        cursor: feed.nextCursor,
-        pageSize: LIBRARY_CONFIG.postsPerLoad,
-      });
-      if (request !== sequence.current) return;
-      setFeed((previous) => {
-        const seen = new Set(previous.posts.map((post) => post.id));
-        return {
-          ...result,
-          posts: [
-            ...previous.posts,
-            ...result.posts.filter((post) => !seen.has(post.id)),
-          ],
-        };
-      });
-    } catch {
-      if (request === sequence.current)
-        setError("We couldn't load more posts. Please try again.");
-    } finally {
-      if (request === sequence.current) {
-        pending.current = false;
-        setLoadingMore(false);
-      }
+    function refresh() {
+      if (document.visibilityState !== "visible") return;
+      setState((previous) => ({ ...previous, loading: true }));
+      setRetry((value) => value + 1);
     }
-  }, [type, query, sort, feed.hasMore, feed.nextCursor, loading, error]);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
 
   useEffect(() => {
-    if (!sentinel.current || !feed.hasMore || loading || loadingMore || error)
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const session = await getCurrentUser({ signal: controller.signal });
+        if (session.user.id !== userId)
+          throw new Error("Your account changed. Please refresh your session.");
+        const records = await fetchLibraryRecords(view, {
+          context: session.context,
+          signal: controller.signal,
+        });
+        const items =
+          view === "publications"
+            ? publicationRecords(records, userId)
+            : purchaseRecords(records);
+        if (!controller.signal.aborted)
+          setState({
+            loading: false,
+            items,
+            context: session.context,
+            view,
+            error: "",
+          });
+      } catch (error) {
+        if (!controller.signal.aborted)
+          setState({
+            loading: false,
+            items: [],
+            context: null,
+            view,
+            error:
+              error.status === 401
+                ? "Your session expired. Please sign in again."
+                : "We couldn't load your library. Please try again.",
+          });
+      }
+    }
+    load();
+    return () => controller.abort();
+  }, [view, userId, retry]);
+
+  const loading = state.view !== view || state.loading;
+  const items = loading ? EMPTY_ITEMS : state.items;
+  const filtered = useMemo(
+    () => selectLibraryItems(items, { type, query, sort, view }),
+    [items, type, query, sort, view],
+  );
+  useEffect(() => {
+    const target = sentinel.current;
+    if (
+      loading ||
+      !target ||
+      visible >= filtered.length ||
+      typeof IntersectionObserver === "undefined"
+    )
       return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting) loadMore();
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          setVisible((count) =>
+            Math.min(count + LIBRARY_CONFIG.postsPerLoad, filtered.length),
+          );
+        }
       },
       { rootMargin: `${LIBRARY_CONFIG.scrollThreshold}px` },
     );
-    observer.observe(sentinel.current);
+    observer.observe(target);
     return () => observer.disconnect();
-  }, [feed.hasMore, loading, loadingMore, error, loadMore]);
-
-  function clearFilters() {
-    setQuery("");
-    setType("all");
-    setSort("recent");
+  }, [loading, visible, filtered.length]);
+  const summary =
+    view === "publications"
+      ? [
+          [Library, "Published posts", items.length],
+          [
+            FileText,
+            "Published blogs",
+            items.filter((item) => item.type === "blog").length,
+          ],
+          [
+            ImageIcon,
+            "Published images",
+            items.filter((item) => item.type === "image").length,
+          ],
+        ]
+      : [
+          [Library, "Purchased posts", items.length],
+          [
+            LockKeyholeOpen,
+            "Unlocked sections",
+            items.reduce((sum, item) => sum + item.purchasedUnitIds.length, 0),
+          ],
+          [
+            Wallet,
+            "Total spent",
+            currency.format(
+              items.reduce((sum, item) => sum + item.paidPaise, 0) / 100,
+            ),
+          ],
+        ];
+  function resetPage() {
+    setVisible(LIBRARY_CONFIG.initialPostCount);
   }
-
+  function changeView(next) {
+    if (next === view) return;
+    setState((previous) => ({ ...previous, loading: true }));
+    setView(next);
+    setType("all");
+    setQuery("");
+    setSort("recent");
+    resetPage();
+  }
   return (
-    <main className="wrap library-page">
-      <header className="library-header">
-        <div>
-          <span className="eyebrow">YOUR PERSONAL COLLECTION</span>
-          <h1>My Library</h1>
-          <p>Everything you&apos;ve unlocked, all in one place.</p>
-          <p className="library-sample">
-            Sample collection · These are not your actual purchases.
-          </p>
-        </div>
-        <Link className="button outline small library-studio-link" href="/studio">
-          Creator Studio <ArrowUpRight size={16} aria-hidden="true" />
-        </Link>
-      </header>
-      {summary && (
+    <>
+      <div className="library-views" role="group" aria-label="Library view">
+        <button
+          type="button"
+          aria-pressed={view === "publications"}
+          onClick={() => changeView("publications")}
+        >
+          My Publications
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === "purchases"}
+          onClick={() => changeView("purchases")}
+        >
+          Purchased Content
+        </button>
+      </div>
+      {!loading && !state.error && (
         <section
           className="library-stats"
-          aria-label="Sample library statistics"
+          aria-label={
+            view === "publications"
+              ? "Publication statistics"
+              : "Purchase statistics"
+          }
         >
-          {[
-            [Library, "Purchased posts", summary.purchasedPosts],
-            [LockKeyholeOpen, "Unlocked sections", summary.unlockedUnits],
-            [
-              Wallet,
-              "Total spent",
-              currency.format(summary.totalPaidPaise / 100),
-            ],
-          ].map(([Icon, label, value]) => (
+          {summary.map(([Icon, label, value]) => (
             <div className="library-stat" key={label}>
               <span className="library-stat-icon">
                 <Icon size={18} aria-hidden="true" />
@@ -201,7 +268,7 @@ export default function LibraryPage() {
           ))}
         </section>
       )}
-      {!summary && loading && (
+      {loading && (
         <div className="library-stats-placeholder" role="status">
           Loading collection totals...
         </div>
@@ -217,13 +284,19 @@ export default function LibraryPage() {
             type="search"
             placeholder="Search your library..."
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              resetPage();
+            }}
           />
           {query && (
             <button
               type="button"
               aria-label="Clear search"
-              onClick={() => setQuery("")}
+              onClick={() => {
+                setQuery("");
+                resetPage();
+              }}
             >
               <X size={17} aria-hidden="true" />
             </button>
@@ -233,10 +306,19 @@ export default function LibraryPage() {
           <span>Sort by</span>
           <select
             value={sort}
-            onChange={(event) => setSort(event.target.value)}
+            onChange={(event) => {
+              setSort(event.target.value);
+              resetPage();
+            }}
           >
-            <option value="recent">Recently unlocked</option>
-            <option value="oldest">Oldest unlocked</option>
+            <option value="recent">
+              {view === "publications"
+                ? "Recently published"
+                : "Recently unlocked"}
+            </option>
+            <option value="oldest">
+              {view === "publications" ? "Oldest published" : "Oldest unlocked"}
+            </option>
             <option value="title-asc">Title: A to Z</option>
             <option value="title-desc">Title: Z to A</option>
           </select>
@@ -257,7 +339,10 @@ export default function LibraryPage() {
               disabled={item.disabled}
               aria-pressed={!item.disabled ? type === item.id : undefined}
               title={item.disabled ? "Coming soon" : undefined}
-              onClick={() => setType(item.id)}
+              onClick={() => {
+                setType(item.id);
+                resetPage();
+              }}
             >
               <Icon size={16} aria-hidden="true" />
               {item.label}
@@ -273,69 +358,148 @@ export default function LibraryPage() {
       </nav>
       <section
         className="library-collection"
-        aria-label="Purchased content"
-        aria-busy={loading || loadingMore}
+        aria-label={
+          view === "publications" ? "My publications" : "Purchased content"
+        }
+        aria-busy={loading}
       >
         <div className="sr-only" role="status" aria-live="polite">
-          {loading || loadingMore
-            ? "Loading sample collection"
-            : `${feed.posts.length} sample posts shown`}
+          {loading
+            ? "Loading your library"
+            : `${Math.min(visible, filtered.length)} of ${filtered.length} posts shown`}
         </div>
         {loading ? (
           <Skeleton />
-        ) : (
+        ) : state.error ? (
+          <div className="library-error" role="alert">
+            {state.error}{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setState((previous) => ({ ...previous, loading: true }));
+                setRetry((value) => value + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        ) : filtered.length ? (
           <>
-            {feed.posts.length > 0 && (
-              <div className="library-grid">
-                {feed.posts.map((post) => (
-                  <LibraryContentCard key={post.id} post={post} />
-                ))}
-              </div>
-            )}
-            {!error && summary?.purchasedPosts === 0 && (
-              <div className="library-empty">
-                <span className="library-empty-icon">
-                  <BookOpen size={26} aria-hidden="true" />
-                </span>
-                <h2>Your collection starts here.</h2>
-                <p>
-                  Unlock something worth keeping. Your purchased content will
-                  appear here, ready whenever you need it.
-                </p>
-                <Link href="/explore" className="button dark">
-                  Explore content
-                </Link>
-              </div>
-            )}
-            {!error &&
-              summary?.purchasedPosts > 0 &&
-              feed.posts.length === 0 && (
-                <div className="library-empty">
-                  <h2>Nothing found.</h2>
-                  <p>Try a different search or content filter.</p>
-                  <button className="button outline" onClick={clearFilters}>
-                    Clear filters
-                  </button>
-                </div>
+            <div className="library-masonry">
+              {groupStudioCards(filtered.slice(0, visible), columns).map(
+                (posts, index) => (
+                  <div className="library-masonry-column" key={index}>
+                    {posts.map((post) => (
+                      <LibraryContentCard
+                        key={post.id}
+                        post={post}
+                        view={view}
+                        context={state.context}
+                      />
+                    ))}
+                  </div>
+                ),
               )}
-            {loadingMore && <Skeleton />}
-            {error && (
-              <div className="library-error" role="alert">
-                {error}{" "}
-                <button onClick={() => setRetry((value) => value + 1)}>
-                  Try again
+            </div>
+            {visible < filtered.length ? (
+              <div className="library-end" ref={sentinel}>
+                <button
+                  className="button outline"
+                  type="button"
+                  onClick={() =>
+                    setVisible((count) => count + LIBRARY_CONFIG.postsPerLoad)
+                  }
+                >
+                  Load more
                 </button>
               </div>
-            )}
-            {feed.hasMore && !error && (
-              <div ref={sentinel} className="library-sentinel" />
-            )}
-            {!error && !feed.hasMore && feed.posts.length > 0 && (
+            ) : (
               <p className="library-end">You&apos;re all caught up.</p>
             )}
           </>
+        ) : (
+          <div className="library-empty">
+            <span className="library-empty-icon">
+              <BookOpen size={26} aria-hidden="true" />
+            </span>
+            {items.length ? (
+              <>
+                <h2>Nothing found.</h2>
+                <p>Try a different search or content filter.</p>
+                <button
+                  className="button outline"
+                  onClick={() => {
+                    setQuery("");
+                    setType("all");
+                    setSort("recent");
+                    resetPage();
+                  }}
+                >
+                  Clear filters
+                </button>
+              </>
+            ) : view === "publications" ? (
+              <>
+                <h2>You haven&apos;t published anything yet.</h2>
+                <p>Visit Studio to continue working on your images.</p>
+                <Link href="/studio" className="button dark">
+                  Open Studio
+                </Link>
+              </>
+            ) : (
+              <>
+                <h2>Your collection starts here.</h2>
+                <p>Your purchased content will appear here.</p>
+                <Link href="/explore" className="button dark">
+                  Explore content
+                </Link>
+              </>
+            )}
+          </div>
         )}
       </section>
+    </>
+  );
+}
+
+export default function LibraryPage() {
+  const { status, user, refreshUser } = useAuth();
+  return (
+    <main className="wrap library-page">
+      <header className="library-header">
+        <div>
+          <span className="eyebrow">YOUR PERSONAL COLLECTION</span>
+          <h1>My Library</h1>
+          <p>Your publications and purchased content, all in one place.</p>
+        </div>
+        <Link
+          className="button outline small library-studio-link"
+          href="/studio"
+        >
+          Creator Studio <ArrowUpRight size={16} aria-hidden="true" />
+        </Link>
+      </header>
+      {status === "authenticated" && user?.id ? (
+        <Collection key={user.id} userId={user.id} />
+      ) : status === "loading" ? (
+        <p className="library-loading" role="status">
+          Restoring your session...
+        </p>
+      ) : status === "guest" ? (
+        <div className="library-empty">
+          <p>Please sign in to view your library.</p>
+          <Link className="button dark" href="/login">
+            Sign in
+          </Link>
+        </div>
+      ) : (
+        <div className="library-error" role="alert">
+          Unable to restore your session.{" "}
+          <button onClick={() => refreshUser().catch(() => {})}>
+            Try again
+          </button>
+        </div>
+      )}
     </main>
   );
 }

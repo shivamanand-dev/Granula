@@ -12,6 +12,26 @@
 .library-studio-link {
   flex-shrink: 0;
 }
+.library-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 32px;
+}
+.library-views button {
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background: var(--background-surface);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.library-views button[aria-pressed="true"] {
+  background: var(--gradient-creator-surface);
+  color: var(--text-primary);
+}
 .library-header h1 {
   margin: 16px 0 10px;
   font-size: clamp(38px, 4.5vw, 58px);
@@ -99,6 +119,27 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
 }
+.library-masonry {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.library-masonry-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 20px;
+}
+.library-masonry .library-card-media {
+  aspect-ratio: auto;
+}
+.library-masonry .library-card-media img {
+  display: block;
+  height: auto;
+}
+.library-masonry .library-card-placeholder {
+  aspect-ratio: 16 / 9;
+}
 .library-card {
   display: flex;
   min-width: 0;
@@ -119,7 +160,17 @@
   background: var(--background-secondary);
 }
 .library-card-media img {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+}
+.library-card-placeholder {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: var(--text-secondary);
+  background: var(--gradient-creator-surface);
 }
 .library-card-body {
   display: flex;
@@ -198,6 +249,10 @@
 .library-card-action span {
   font-size: 10px;
   font-weight: 400;
+}
+.library-card-link {
+  cursor: pointer;
+  color: var(--text-primary);
 }
 .library-empty {
   display: flex;
@@ -279,11 +334,17 @@
   }
 }
 @media (max-width: 900px) {
+  .library-masonry {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .library-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 650px) {
+  .library-masonry {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .library-page {
     padding-top: 38px;
   }
