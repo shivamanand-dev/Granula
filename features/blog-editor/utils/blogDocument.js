@@ -9,6 +9,18 @@ const KINDS = new Set([
 ]);
 const MARKS = new Set(["bold", "italic", "underline", "code"]);
 
+export function sameTextSelection(a, b) {
+  return (
+    a?.kind === "text" &&
+    b?.kind === "text" &&
+    ["start", "end"].every(
+      (side) =>
+        a.range?.[side]?.block_id === b.range?.[side]?.block_id &&
+        a.range?.[side]?.offset_utf16 === b.range?.[side]?.offset_utf16,
+    )
+  );
+}
+
 export function validateDocument(document) {
   if (!Array.isArray(document?.blocks))
     throw new Error("Invalid blog document.");

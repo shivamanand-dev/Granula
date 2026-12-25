@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -9,11 +9,8 @@ import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import {
-  $getNodeByKey,
   $getRoot,
-  $getSelection,
-  $isRangeSelection,
-  $setSelection,
+  $nodesOfType,
   COMMAND_PRIORITY_CRITICAL,
   FORMAT_TEXT_COMMAND,
   REDO_COMMAND,
@@ -32,24 +29,43 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Trash2,
+  Info,
+  X,
+  Eye,
+  Save,
+  ArrowUpRight,
 } from "lucide-react";
-import {
-  $indexMonetization,
-  $monetizeSelection,
-  $removeMonetization,
-} from "../utils/annotations";
+import { $indexMonetization } from "../utils/annotations";
 import { createDocumentHistory } from "../utils/history";
 import { formatPricePaise, parsePricePaise } from "../utils/price";
+import { registerBlogSelectionListener } from "../utils/editorSelection";
+import { applyConfirmedSectionHighlight } from "../utils/confirmedSection";
 import {
-  $serializeBlogDocument,
-  $restoreBlogDocument,
-} from "../utils/lexicalDocument";
+  persistSectionChange,
+  sectionChange,
+  reconcileSectionHighlights,
+} from "../utils/manageSection";
+import { assertSafeSectionEdits } from "../utils/sectionEditGuard";
+import {
+  validateSectionRanges,
+  validateTextRange,
+  rangesOverlap,
+  sameTextSelection,
+} from "../utils/blogDocument";
+import { $serializeBlogDocument } from "../utils/lexicalDocument";
+import {
+  createBlogEditorConfig,
+  $initializeOwnerBlog,
+} from "../utils/blogEditorConfig";
 import {
   createBlog,
   updateBlog,
   getBlogPreview,
   publishBlog,
   unpublishBlog,
+  createTextSection,
+  getOwnedBlog,
+  getBlogPriceLimits,
 } from "../services/blog.service";
 import { getCurrentUser } from "@/lib/api/auth";
 import { useAuth } from "@/hooks/useAuth";
@@ -61,34 +77,14 @@ import {
   clearBlogRecovery,
 } from "../services/blogRecovery";
 
-const lexicalConfig = {
-  namespace: "GranulaBlogEditor",
-  nodes: [MarkNode],
-  theme: {
-    paragraph: "blog-paragraph",
-    text: {
-      bold: "blog-bold",
-      italic: "blog-italic",
-      underline: "blog-underline",
-      strikethrough: "blog-strike",
-    },
-    mark: "blog-mark",
-  },
-  onError(error) {
-    throw error;
-  },
-};
-
 function EditorControls({ owner, blockIds }) {
   const [editor] = useLexicalComposerContext();
   const router = useRouter();
-  const { status: authStatus, user } = useAuth();
+  const { status: authStatus, user, authContext } = useAuth();
   const [title, setTitle] = useState(owner?.title || "");
   const [description, setDescription] = useState(owner?.description || "");
   const [category, setCategory] = useState(owner?.category || "");
-  const [serverState, setServerState] = useState(
-    owner ? "Saved" : "Local draft",
-  );
+  const [serverState, setServerState] = useState(owner ? "Saved" : "Not saved");
   const [busy, setBusy] = useState(false);
   const [changeVersion, setChangeVersion] = useState(0);
   const [preview, setPreview] = useState(null);
@@ -98,17 +94,33 @@ function EditorControls({ owner, blockIds }) {
   const [recovery, setRecovery] = useState(null);
   const [recoveryLoaded, setRecoveryLoaded] = useState(!!owner);
   const [recoveryError, setRecoveryError] = useState("");
+  const canWrite = !!owner || (!!recovery && !recovery.contentId);
   const pendingMutation = useRef(false);
+  const activeSave = useRef(null);
+  const submittingSection = useRef(false);
   const syncBlocked = useRef(false);
   const mutationAbort = useRef(null);
-  const ownerFrozen = !!owner && owner.status !== "draft";
-  const [sections, setSections] = useState([]);
+  const [lifecycle, setLifecycle] = useState(owner?.status);
+  const ownerFrozen =
+    !!owner && (lifecycle !== "draft" || !!owner.first_published_at);
+  const [sections, setSections] = useState(() => owner?.sections || []);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [dialog, setDialog] = useState(null);
+  const [activeSection, setActiveSection] = useState(null);
+  const [adjusting, setAdjusting] = useState(null);
+  const adjustmentRef = useRef(null);
+  const [limits, setLimits] = useState(null);
   const [error, setError] = useState("");
+  const [showPublicNotice, setShowPublicNotice] = useState(true);
   const [stats, setStats] = useState({ words: 0, characters: 0 });
-  const sectionsRef = useRef([]);
-  const pendingRef = useRef(null);
+  const sectionsRef = useRef(owner?.sections || []);
+  const confirmedDocument = useRef(owner?.document || null);
+  const [savedDocument, setSavedDocument] = useState(owner?.document || null);
+  const selectionIntent = useRef(null);
+  const [selectionReady, setSelectionReady] = useState(false);
+  const [selectionStatus, setSelectionStatus] = useState(
+    "Select at least three words to prepare a premium section.",
+  );
   const revisionRef = useRef(0);
   const restoringRef = useRef(false);
   const historyRef = useRef(null);
@@ -116,11 +128,44 @@ function EditorControls({ owner, blockIds }) {
   const hasUnsavedChanges = useRef(false);
 
   useEffect(() => {
-    editor.setEditable(!ownerFrozen);
+    if (!owner) return;
+    const controller = new AbortController();
+    getBlogPriceLimits(controller.signal)
+      .then((value) => {
+        if (!controller.signal.aborted) setLimits(value);
+      })
+      .catch(() => {
+        /* The server enforces limits when config is unavailable. */
+      });
+    return () => controller.abort();
+  }, [owner]);
+
+  useEffect(() => {
+    const paint = (state) =>
+      state.read(() => {
+        for (const mark of $nodesOfType(MarkNode)) {
+          const element = editor.getElementByKey(mark.getKey());
+          if (!element) continue;
+          const id = mark.getIDs()[0];
+          element.dataset.blogSection = id;
+          element.classList.toggle("blog-mark-active", id === activeSection);
+        }
+      });
+    paint(editor.getEditorState());
+    return editor.registerUpdateListener(({ editorState }) =>
+      paint(editorState),
+    );
+  }, [editor, activeSection]);
+
+  useEffect(() => {
+    if (!pendingMutation.current) editor.setEditable(canWrite && !ownerFrozen);
+  }, [editor, canWrite, ownerFrozen]);
+
+  useEffect(() => {
     return () => {
       mutationAbort.current?.abort();
     };
-  }, [editor, ownerFrozen]);
+  }, []);
 
   useEffect(() => {
     if (owner || !user?.id) return;
@@ -150,7 +195,7 @@ function EditorControls({ owner, blockIds }) {
     if (owner && !syncBlocked.current) setServerState("Unsaved changes");
   }
 
-  const saveServerDraft = useCallback(async () => {
+  const performSave = useCallback(async () => {
     if (
       !owner ||
       ownerFrozen ||
@@ -162,7 +207,11 @@ function EditorControls({ owner, blockIds }) {
       !recoveryLoaded ||
       recoveryError
     )
-      return;
+      return (
+        !hasUnsavedChanges.current &&
+        !pendingMutation.current &&
+        !syncBlocked.current
+      );
     let body;
     try {
       if (!title.trim() || title.trim().length > 160)
@@ -172,20 +221,34 @@ function EditorControls({ owner, blockIds }) {
         (category && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(category))
       )
         throw new Error("Check the description and category slug.");
-      const document = editor
-        .getEditorState()
-        .read(() => $serializeBlogDocument(blockIds.current));
+      const document = editor.getEditorState().read(() => {
+        const current = $serializeBlogDocument(
+          blockIds.current,
+          undefined,
+          new Set(sectionsRef.current.map((section) => section.id)),
+        );
+        assertSafeSectionEdits(
+          confirmedDocument.current,
+          current,
+          sectionsRef.current,
+          $indexMonetization(),
+        );
+        return current;
+      });
       body = {
         title: title.trim(),
         description,
         category: category || null,
         document,
-        text_section_ranges: [],
+        text_section_ranges: sectionsRef.current.map((section) => ({
+          section_id: section.id,
+          range: section.selection.range,
+        })),
       };
     } catch (problem) {
       setError(problem.message);
       setServerState("Unsaved changes");
-      return;
+      return false;
     }
     const version = revisionRef.current;
     const controller = new AbortController();
@@ -205,7 +268,20 @@ function EditorControls({ owner, blockIds }) {
       if (controller.signal.aborted) return;
       if (
         result.status !== "draft" ||
-        result.sections.length ||
+        JSON.stringify(
+          result.sections.map((section) => [
+            section.id,
+            section.selection.range,
+            section.price_minor,
+          ]),
+        ) !==
+          JSON.stringify(
+            sectionsRef.current.map((section) => [
+              section.id,
+              section.selection.range,
+              section.price_minor,
+            ]),
+          ) ||
         result.title !== body.title ||
         result.description !== body.description ||
         (result.category || null) !== body.category ||
@@ -214,6 +290,8 @@ function EditorControls({ owner, blockIds }) {
         throw new Error("The saved draft differs from the submitted document.");
       }
       serverRevision.current = result.revision;
+      confirmedDocument.current = result.document;
+      setSavedDocument(result.document);
       if (revisionRef.current === version) {
         hasUnsavedChanges.current = false;
         setServerState("Saved");
@@ -221,6 +299,7 @@ function EditorControls({ owner, blockIds }) {
         setServerState("Unsaved changes");
         setChangeVersion((value) => value + 1);
       }
+      return revisionRef.current === version;
     } catch (problem) {
       if (!controller.signal.aborted) {
         syncBlocked.current = true;
@@ -233,6 +312,7 @@ function EditorControls({ owner, blockIds }) {
             : "Save could not be confirmed. Copy your unsaved text and reopen the draft before trying again.",
         );
       }
+      return false;
     } finally {
       pendingMutation.current = false;
       if (!controller.signal.aborted) setBusy(false);
@@ -250,6 +330,16 @@ function EditorControls({ owner, blockIds }) {
     recoveryLoaded,
     recoveryError,
   ]);
+
+  const saveServerDraft = useCallback(() => {
+    if (activeSave.current) return activeSave.current;
+    const promise = performSave();
+    activeSave.current = promise;
+    promise.finally(() => {
+      if (activeSave.current === promise) activeSave.current = null;
+    });
+    return promise;
+  }, [performSave]);
 
   useEffect(() => {
     if (
@@ -278,6 +368,8 @@ function EditorControls({ owner, blockIds }) {
     try {
       if (!title.trim() || title.trim().length > 160)
         throw new Error("Add a title of up to 160 characters.");
+      if (!description.trim())
+        throw new Error("Add a description before creating your draft.");
       if (
         description.length > 1000 ||
         (category && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(category))
@@ -379,7 +471,12 @@ function EditorControls({ owner, blockIds }) {
             ? "Draft creation could not be confirmed. Retry the same unchanged draft or check Studio before creating another."
             : problem.message || "Draft creation could not be confirmed.",
         );
-        editor.setEditable(true);
+        try {
+          const pending = readBlogRecovery(window.localStorage, user.id);
+          editor.setEditable(!!pending && !pending.contentId);
+        } catch {
+          editor.setEditable(false);
+        }
       }
     } finally {
       pendingMutation.current = false;
@@ -428,7 +525,7 @@ function EditorControls({ owner, blockIds }) {
   async function changePublication() {
     if (!owner || busy || serverState !== "Saved" || syncBlocked.current)
       return;
-    const unpublish = owner.status === "published";
+    const unpublish = lifecycle === "published";
     if (!unpublish && previewRevision !== serverRevision.current) {
       setError("Open the current safe preview before publishing.");
       return;
@@ -502,8 +599,10 @@ function EditorControls({ owner, blockIds }) {
       restoringRef.current = true;
       const restored = historyRef.current[direction]();
       if (restored) {
-        sectionsRef.current = restored;
-        setSections(restored);
+        if (!owner) {
+          sectionsRef.current = restored;
+          setSections(restored);
+        }
         revisionRef.current += 1;
         hasUnsavedChanges.current = true;
         setPreviewRevision(null);
@@ -520,7 +619,7 @@ function EditorControls({ owner, blockIds }) {
   );
 
   useEffect(() => {
-    historyRef.current = createDocumentHistory(editor);
+    historyRef.current = createDocumentHistory(editor, sectionsRef.current);
     const unregister = editor.registerUpdateListener(
       ({ editorState, dirtyElements, dirtyLeaves }) => {
         editorState.read(() => {
@@ -532,6 +631,8 @@ function EditorControls({ owner, blockIds }) {
         });
         if (restoringRef.current || (!dirtyElements.size && !dirtyLeaves.size))
           return;
+        selectionIntent.current = null;
+        setSelectionReady(false);
         hasUnsavedChanges.current = true;
         setPreviewRevision(null);
         revisionRef.current += 1;
@@ -539,13 +640,7 @@ function EditorControls({ owner, blockIds }) {
           setServerState("Unsaved changes");
           setChangeVersion((value) => value + 1);
         }
-        const ids = editorState.read(() => $indexMonetization());
-        const source = pendingRef.current || sectionsRef.current;
-        const next = source.filter((section) => ids.has(section.id));
-        pendingRef.current = null;
-        sectionsRef.current = next;
-        setSections(next);
-        historyRef.current?.record(next);
+        historyRef.current?.record(sectionsRef.current);
       },
     );
     const undo = editor.registerCommand(
@@ -564,12 +659,30 @@ function EditorControls({ owner, blockIds }) {
       },
       COMMAND_PRIORITY_CRITICAL,
     );
+    const selectionChange = registerBlogSelectionListener(editor, {
+      blockIds: () => blockIds.current,
+      getSections: () => sectionsRef.current,
+      getRevision: () => revisionRef.current,
+      getAdjustmentId: () => adjustmentRef.current,
+      unavailableReason: () =>
+        ownerFrozen
+          ? "Premium selections are locked after publication."
+          : !owner || authStatus !== "authenticated"
+            ? "Save a draft and sign in to prepare a premium selection."
+            : "",
+      onIntent: (intent) => {
+        selectionIntent.current = intent;
+        setSelectionReady(!!intent);
+      },
+      onStatus: setSelectionStatus,
+    });
     return () => {
       unregister();
       undo();
       redo();
+      selectionChange();
     };
-  }, [editor, restoreHistory, owner]);
+  }, [editor, restoreHistory, owner, ownerFrozen, authStatus, blockIds]);
 
   useEffect(() => {
     if (dialog && dialogRef.current && !dialogRef.current.open)
@@ -578,20 +691,20 @@ function EditorControls({ owner, blockIds }) {
 
   function openSelection() {
     setError("");
+    const intent = selectionIntent.current;
+    if (!intent || intent.revision !== revisionRef.current) {
+      setError("Select text to monetize.");
+      return;
+    }
     editor.getEditorState().read(() => {
-      const selection = $getSelection();
-      if (
-        !$isRangeSelection(selection) ||
-        selection.isCollapsed() ||
-        !selection.getTextContent().trim()
-      ) {
-        setError("Select text to monetize.");
-        return;
-      }
+      const selection = intent.selection;
       setDialog({
+        mode: adjusting ? "adjust" : "create",
+        sectionId: adjusting,
         selection: selection.clone(),
-        revision: revisionRef.current,
-        text: selection.getTextContent(),
+        range: intent.range,
+        revision: intent.revision,
+        text: intent.text,
         price: "",
         label: "",
         teaser: "",
@@ -599,79 +712,381 @@ function EditorControls({ owner, blockIds }) {
     });
   }
 
-  function confirmSelection(event) {
+  async function createConfirmedSelection(event) {
     event.preventDefault();
+    if (
+      submittingSection.current ||
+      !owner ||
+      ownerFrozen ||
+      authStatus !== "authenticated" ||
+      syncBlocked.current
+    )
+      return;
+    submittingSection.current = true;
+    const intent = dialog;
+    let controller;
+    let requestStarted = false;
+    let expectedRevision;
+    let payload;
     try {
-      const pricePaise = parsePricePaise(dialog.price);
-      if (dialog.editId) {
-        const next = sectionsRef.current.map((section) =>
-          section.id === dialog.editId
-            ? {
-                ...section,
-                pricePaise,
-                label: dialog.label.trim(),
-                teaser: dialog.teaser.trim(),
-                updatedAt: new Date().toISOString(),
-              }
-            : section,
-        );
-        sectionsRef.current = next;
-        setSections(next);
-        historyRef.current?.record(next);
-        setDialog(null);
-        return;
-      }
-      if (dialog.revision !== revisionRef.current)
+      const pricePaise = intent.price.trim()
+        ? parsePricePaise(intent.price)
+        : null;
+      if (intent.revision !== revisionRef.current)
         throw new Error("The selection has changed. Select the text again.");
-      const id = crypto.randomUUID();
-      const now = new Date().toISOString();
-      const metadata = {
-        id,
-        pricePaise,
-        currency: "INR",
-        label: dialog.label.trim(),
-        teaser: dialog.teaser.trim(),
-        createdAt: now,
-        updatedAt: now,
+      if (hasUnsavedChanges.current || activeSave.current) {
+        if (!(await saveServerDraft())) return;
+      }
+      if (intent.revision !== revisionRef.current || hasUnsavedChanges.current)
+        throw new Error(
+          "The article changed while saving. Select the passage again.",
+        );
+      if (
+        validateTextRange(confirmedDocument.current, intent.range, {
+          minimumWords: 3,
+        }).text !== intent.text
+      )
+        throw new Error("The saved passage changed. Select it again.");
+      if (
+        sectionsRef.current.some((section) =>
+          rangesOverlap(
+            confirmedDocument.current,
+            section.selection.range,
+            intent.range,
+          ),
+        )
+      )
+        throw new Error("This selection overlaps an existing premium section.");
+      controller = new AbortController();
+      mutationAbort.current = controller;
+      pendingMutation.current = true;
+      setBusy(true);
+      setError("");
+      editor.setEditable(false);
+      const session = await getCurrentUser({ signal: controller.signal });
+      if (
+        session.user.id !== user.id ||
+        !authContext ||
+        session.context !== authContext
+      )
+        throw new Error("Your session changed. Sign in again.");
+      expectedRevision = serverRevision.current;
+      payload = {
+        selection: { kind: "text", range: intent.range },
+        price_minor: pricePaise,
       };
-      editor.update(
-        () => {
-          if (
-            !$getNodeByKey(dialog.selection.anchor.key) ||
-            !$getNodeByKey(dialog.selection.focus.key)
-          )
-            throw new Error(
-              "The selection is no longer available. Select it again.",
-            );
-          $setSelection(dialog.selection.clone());
-          if ($getSelection().getTextContent() !== dialog.text)
-            throw new Error(
-              "The selection has changed. Select the text again.",
-            );
-          $monetizeSelection(id);
-          pendingRef.current = [...sectionsRef.current, metadata];
-        },
-        { discrete: true },
-      );
-      setDialog(null);
+      requestStarted = true;
+      const result = await createTextSection(owner.id, payload, {
+        context: session.context,
+        expectedRevision,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      applyConfirmedSection(result.section, result.revision, intent);
     } catch (problem) {
-      pendingRef.current = null;
-      setError(problem.message);
+      if (controller?.signal.aborted) return;
+      if (
+        requestStarted &&
+        !(
+          problem.status >= 400 &&
+          problem.status < 500 &&
+          problem.status !== 409 &&
+          problem.status !== 412 &&
+          problem.status !== 429
+        )
+      ) {
+        try {
+          const session = await getCurrentUser({ signal: controller.signal });
+          if (
+            session.user.id !== user.id ||
+            !authContext ||
+            session.context !== authContext
+          )
+            throw new Error("Session changed.");
+          const latest = await getOwnedBlog(owner.id, {
+            context: session.context,
+            signal: controller.signal,
+          });
+          validateSectionRanges(latest.document, latest.sections);
+          const existing = sectionsRef.current;
+          const sameExisting = existing.every((item) =>
+            latest.sections.some(
+              (remote) =>
+                remote.id === item.id &&
+                sameTextSelection(remote.selection, item.selection) &&
+                remote.price_minor === item.price_minor,
+            ),
+          );
+          const added = latest.sections.filter(
+            (item) => !existing.some((old) => old.id === item.id),
+          );
+          const sameDocument =
+            JSON.stringify(latest.document) ===
+            JSON.stringify(confirmedDocument.current);
+          const sameMetadata =
+            latest.title === title.trim() &&
+            latest.description === description &&
+            (latest.category || null) === (category || null);
+          if (
+            latest.status === "draft" &&
+            sameExisting &&
+            sameDocument &&
+            sameMetadata &&
+            added.length === 1 &&
+            added[0].content_id === owner.id &&
+            sameTextSelection(added[0].selection, payload.selection) &&
+            added[0].price_minor === payload.price_minor &&
+            added[0].currency === "INR" &&
+            latest.revision > expectedRevision
+          ) {
+            applyConfirmedSection(added[0], latest.revision, intent);
+          } else if (
+            latest.status === "draft" &&
+            sameExisting &&
+            sameDocument &&
+            sameMetadata &&
+            !added.length &&
+            latest.revision === expectedRevision
+          ) {
+            syncBlocked.current = true;
+            setServerState("Sync required");
+            setError(
+              "The section result is still uncertain. Reopen the draft and check the saved sections before trying again.",
+            );
+          } else {
+            throw new Error(
+              "The draft changed while the request was in progress.",
+            );
+          }
+        } catch {
+          syncBlocked.current = true;
+          setServerState("Sync required");
+          setError(
+            "The section result could not be safely reconciled. Reopen the draft to review the latest saved version.",
+          );
+        }
+      } else {
+        setError(
+          problem.message || "The section could not be created. Try again.",
+        );
+      }
+    } finally {
+      submittingSection.current = false;
+      if (controller && !controller.signal.aborted) {
+        pendingMutation.current = false;
+        editor.setEditable(!ownerFrozen);
+        setBusy(false);
+      }
     }
   }
 
-  function removeSection(id) {
-    editor.update(
-      () => {
-        $removeMonetization(id);
-        pendingRef.current = sectionsRef.current.filter(
-          (section) => section.id !== id,
-        );
-      },
-      { discrete: true },
-    );
+  function applyConfirmedSection(section, revision, intent) {
+    restoringRef.current = true;
+    try {
+      const next = applyConfirmedSectionHighlight(editor, {
+        section,
+        intent,
+        document: confirmedDocument.current,
+        sections: sectionsRef.current,
+        blockIds: blockIds.current,
+      });
+      sectionsRef.current = next;
+      setSections(next);
+      serverRevision.current = revision;
+      historyRef.current = createDocumentHistory(editor, next);
+      selectionIntent.current = null;
+      setSelectionReady(false);
+      setSelectionStatus(
+        "Section saved. Select another passage to add a section.",
+      );
+      setPreviewRevision(null);
+      setServerState("Saved");
+      setDialog(null);
+      setError("");
+    } finally {
+      restoringRef.current = false;
+    }
   }
 
+  function chooseSection(id, scroll = false, toggle = false) {
+    const next = toggle && activeSection === id ? null : id;
+    setActiveSection(next);
+    setSidebarOpen(true);
+    if (scroll && next) {
+      editor
+        .getRootElement()
+        ?.querySelector(`[data-blog-section="${id}"]`)
+        ?.scrollIntoView({ block: "center" });
+    }
+  }
+
+  function beginAdjustment(id) {
+    adjustmentRef.current = id;
+    setAdjusting(id);
+    selectionIntent.current = null;
+    setSelectionReady(false);
+    setSelectionStatus(
+      id
+        ? "Select at least three words for the replacement passage."
+        : "Select text to create a premium section.",
+    );
+    setError("");
+  }
+
+  async function manageExistingSection(event) {
+    event.preventDefault();
+    if (
+      !owner ||
+      submittingSection.current ||
+      syncBlocked.current ||
+      authStatus !== "authenticated"
+    )
+      return;
+    submittingSection.current = true;
+    const intent = dialog;
+    let controller;
+    let sent = false;
+    try {
+      if (
+        (hasUnsavedChanges.current || activeSave.current) &&
+        !(await saveServerDraft())
+      )
+        return;
+      if (pendingMutation.current || hasUnsavedChanges.current)
+        throw new Error("Finish saving the article first.");
+      if (intent.mode === "adjust" && intent.revision !== revisionRef.current)
+        throw new Error("The article changed. Select the replacement again.");
+      const current = sectionsRef.current.find(
+        (item) => item.id === intent.sectionId,
+      );
+      const body = sectionChange(
+        intent,
+        current,
+        confirmedDocument.current,
+        sectionsRef.current,
+        ownerFrozen,
+        limits,
+      );
+      if (
+        (intent.mode === "price" && body.price_minor === current.price_minor) ||
+        (intent.mode === "adjust" &&
+          sameTextSelection(body.selection, current.selection))
+      ) {
+        setDialog(null);
+        beginAdjustment(null);
+        return;
+      }
+      controller = new AbortController();
+      mutationAbort.current = controller;
+      pendingMutation.current = true;
+      setBusy(true);
+      setError("");
+      editor.setEditable(false);
+      const session = await getCurrentUser({ signal: controller.signal });
+      if (session.user.id !== user.id || session.context !== authContext)
+        throw new Error("Your session changed. Sign in again.");
+      sent = true;
+      const result = await persistSectionChange(owner.id, current, body, {
+        context: authContext,
+        expectedRevision: serverRevision.current,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      const latest = result.latest;
+      if (latest && latest.revision <= serverRevision.current)
+        throw new Error(
+          "The result is still uncertain. Reopen the blog to check the saved section before trying again.",
+        );
+      const next =
+        latest?.sections ??
+        sectionsRef.current.flatMap((item) =>
+          item.id !== current.id
+            ? [item]
+            : result.section
+              ? [result.section]
+              : [],
+        );
+      const document = latest?.document ?? confirmedDocument.current;
+      validateSectionRanges(document, next);
+      if (
+        next.some(
+          (item) =>
+            item.content_id !== owner.id ||
+            item.currency !== "INR" ||
+            (item.price_minor !== null &&
+              (!Number.isSafeInteger(item.price_minor) ||
+                item.price_minor <= 0)),
+        )
+      )
+        throw new Error("The latest sections could not be validated.");
+      restoringRef.current = true;
+      try {
+        reconcileSectionHighlights(
+          editor,
+          latest ? "reload" : intent.mode,
+          current.id,
+          document,
+          blockIds.current,
+          next,
+        );
+        sectionsRef.current = next;
+        setSections(next);
+        confirmedDocument.current = document;
+        setSavedDocument(document);
+        serverRevision.current = latest?.revision ?? result.revision;
+        if (latest) {
+          setTitle(latest.title);
+          setDescription(latest.description);
+          setCategory(latest.category || "");
+          setLifecycle(latest.status);
+        }
+        if (latest || intent.mode !== "price")
+          historyRef.current = createDocumentHistory(editor, next);
+      } finally {
+        restoringRef.current = false;
+      }
+      setActiveSection(
+        next.some((item) => item.id === current.id) ? current.id : null,
+      );
+      setPreviewRevision(null);
+      setServerState("Saved");
+      setDialog(null);
+      beginAdjustment(null);
+      if (latest && !result.applied)
+        setError(
+          "The blog changed elsewhere. The latest saved version is shown. Review it before trying again.",
+        );
+    } catch (problem) {
+      if (controller?.signal.aborted) return;
+      if (sent && ![400, 401, 403, 429].includes(problem.status)) {
+        syncBlocked.current = true;
+        setServerState("Sync required");
+        setError(
+          "The section change could not be verified. Reopen the blog to check its saved state before trying again.",
+        );
+      } else {
+        setError(problem.message || "The section could not be saved.");
+      }
+    } finally {
+      submittingSection.current = false;
+      if (controller && !controller.signal.aborted) {
+        pendingMutation.current = false;
+        setBusy(false);
+        editor.setEditable(!ownerFrozen);
+      }
+    }
+  }
+
+  const managementDisabled =
+    busy ||
+    authStatus !== "authenticated" ||
+    ["Sync required", "Conflict detected", "Save failed"].includes(serverState);
+  const dialogTitle = {
+    create: "Monetize selection",
+    price: "Edit price",
+    adjust: "Review replacement passage",
+    remove: "Remove monetization?",
+  };
   const tools = [
     ["Bold", Bold, "bold"],
     ["Italic", Italic, "italic"],
@@ -703,6 +1118,7 @@ function EditorControls({ owner, blockIds }) {
         {!owner ? (
           <button
             type="button"
+            className="blog-create-draft"
             disabled={
               busy ||
               authStatus !== "authenticated" ||
@@ -714,9 +1130,10 @@ function EditorControls({ owner, blockIds }) {
             Create draft
           </button>
         ) : (
-          <>
+          <div className="blog-header-actions" aria-label="Blog actions">
             <button
               type="button"
+              className="blog-action-secondary"
               disabled={
                 busy ||
                 ownerFrozen ||
@@ -727,27 +1144,30 @@ function EditorControls({ owner, blockIds }) {
               }
               onClick={saveServerDraft}
             >
-              Save
+              <Save size={15} aria-hidden="true" /> Save
             </button>
             <button
               type="button"
+              className="blog-action-secondary"
               disabled={busy || serverState !== "Saved"}
               onClick={openServerPreview}
             >
-              Preview
+              <Eye size={15} aria-hidden="true" /> Preview
             </button>
             <button
               type="button"
+              className="blog-action-primary"
               disabled={busy || serverState !== "Saved"}
               onClick={changePublication}
             >
-              {owner.status === "published"
+              <ArrowUpRight size={15} aria-hidden="true" />
+              {lifecycle === "published"
                 ? "Unpublish"
-                : owner.status === "unpublished"
+                : lifecycle === "unpublished"
                   ? "Republish"
                   : "Publish"}
             </button>
-          </>
+          </div>
         )}
         <button
           className="blog-sidebar-toggle"
@@ -773,7 +1193,7 @@ function EditorControls({ owner, blockIds }) {
         <button
           title="Undo"
           aria-label="Undo"
-          disabled={ownerFrozen || busy}
+          disabled={!canWrite || ownerFrozen || busy}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => editor.dispatchCommand(UNDO_COMMAND, undefined)}
         >
@@ -782,7 +1202,7 @@ function EditorControls({ owner, blockIds }) {
         <button
           title="Redo"
           aria-label="Redo"
-          disabled={ownerFrozen || busy}
+          disabled={!canWrite || ownerFrozen || busy}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => editor.dispatchCommand(REDO_COMMAND, undefined)}
         >
@@ -794,7 +1214,7 @@ function EditorControls({ owner, blockIds }) {
             key={label}
             title={label}
             aria-label={label}
-            disabled={ownerFrozen || busy}
+            disabled={!canWrite || ownerFrozen || busy}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, format)}
           >
@@ -804,13 +1224,112 @@ function EditorControls({ owner, blockIds }) {
         <span className="blog-divider" />
         <button
           className="blog-monetize"
-          disabled={!!owner || busy}
+          disabled={
+            !owner ||
+            ownerFrozen ||
+            busy ||
+            !selectionReady ||
+            authStatus !== "authenticated" ||
+            ["Conflict detected", "Save failed", "Sync required"].includes(
+              serverState,
+            )
+          }
+          title={selectionStatus}
+          aria-describedby="blog-selection-status"
           onMouseDown={(event) => event.preventDefault()}
           onClick={openSelection}
         >
-          <LockKeyhole size={16} /> Monetize selection
+          <LockKeyhole size={16} />{" "}
+          {adjusting ? "Review selection" : "Monetize selection"}
         </button>
+        {adjusting && (
+          <button
+            type="button"
+            className="blog-cancel-adjustment"
+            disabled={busy}
+            onClick={() => beginAdjustment(null)}
+          >
+            Cancel adjustment
+          </button>
+        )}
       </div>
+      <span
+        id="blog-selection-status"
+        className="blog-selection-status"
+        role="status"
+      >
+        {selectionStatus}
+      </span>
+      {showPublicNotice && (
+        <div className="blog-public-notice" role="status">
+          <Info size={17} aria-hidden="true" />
+          <span>
+            {!owner
+              ? recovery && !recovery.contentId
+                ? "Restore your previous draft details and text to retry safely, or check Studio."
+                : "Add a title and description, then create your draft to start writing. These details will be public when you publish."
+              : ownerFrozen
+                ? "This blog's text and details are locked after its first publication."
+                : "Your title, description and category will be public when published."}
+          </span>
+          <button
+            type="button"
+            aria-label="Dismiss publication information"
+            onClick={() => setShowPublicNotice(false)}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      {!owner && recoveryError && (
+        <div role="alert" className="blog-recovery-notice">
+          <Info size={17} aria-hidden="true" />
+          <span>
+            {recoveryError} Draft creation is unavailable until recovery storage
+            is accessible.
+          </span>
+        </div>
+      )}
+      {!owner && recovery && (
+        <div className="blog-recovery-notice" role="status">
+          <Info size={17} aria-hidden="true" />
+          <span>
+            A previous draft creation may have succeeded.{" "}
+            {recovery.contentId ? (
+              <Link href={`/studio/blog/${recovery.contentId}`}>
+                Open the confirmed draft
+              </Link>
+            ) : (
+              "Restore the exact original text and details to retry, or check Studio."
+            )}
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Discard this recovery record? If the earlier request succeeded, creating another draft may produce a duplicate.",
+                )
+              ) {
+                try {
+                  clearBlogRecovery(window.localStorage, user.id);
+                  setRecovery(null);
+                  creationIntent.current = null;
+                  setServerState("Not saved");
+                  setError("");
+                } catch {
+                  setRecoveryError(
+                    "Unable to clear draft recovery information.",
+                  );
+                }
+              }
+            }}
+          >
+            Discard recovery record
+          </button>
+        </div>
+      )}
       <main className="blog-layout">
         <div className="blog-writing">
           <input
@@ -849,60 +1368,14 @@ function EditorControls({ owner, blockIds }) {
               markDirty();
             }}
           />
-          <p className="blog-integration-note">
-            Your title, description and category will be public when published.
-          </p>
-          {!owner && recoveryError && (
-            <p role="alert" className="blog-integration-note">
-              {recoveryError} Draft creation is unavailable until recovery
-              storage is accessible.
-            </p>
-          )}
-          {!owner && recovery && (
-            <div className="blog-integration-note" role="status">
-              A previous draft creation may have succeeded.{" "}
-              {recovery.contentId ? (
-                <Link href={`/studio/blog/${recovery.contentId}`}>
-                  Open the confirmed draft
-                </Link>
-              ) : (
-                "Retry only with the exact original text and metadata, or inspect Studio."
-              )}{" "}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      "Discard this recovery record? If the earlier request succeeded, creating another draft may produce a duplicate.",
-                    )
-                  ) {
-                    try {
-                      clearBlogRecovery(window.localStorage, user.id);
-                      setRecovery(null);
-                      creationIntent.current = null;
-                      setServerState("Local draft");
-                      setError("");
-                    } catch {
-                      setRecoveryError(
-                        "Unable to clear draft recovery information.",
-                      );
-                    }
-                  }
-                }}
-              >
-                Discard recovery record
-              </button>
-            </div>
-          )}
-          {owner && (
-            <p className="blog-integration-note">
-              {ownerFrozen
-                ? "This publication is frozen after its first publication."
-                : "This server draft saves supported paragraph text and formatting. Server-backed premium section editing is not yet connected."}
-            </p>
-          )}
-          <div className="blog-body">
+          <div
+            className={`blog-body${canWrite ? "" : " blog-body-locked"}`}
+            onClick={(event) => {
+              const id = event.target.closest?.("[data-blog-section]")?.dataset
+                .blogSection;
+              if (sections.some((item) => item.id === id)) chooseSection(id, false, true);
+            }}
+          >
             <RichTextPlugin
               contentEditable={
                 <ContentEditable
@@ -916,6 +1389,16 @@ function EditorControls({ owner, blockIds }) {
               }
               ErrorBoundary={LexicalErrorBoundary}
             />
+            {!canWrite && (
+              <div className="blog-writing-prompt">
+                <LockKeyhole size={20} aria-hidden="true" />
+                <strong>Your writing space is ready</strong>
+                <span>
+                  Save your title and description as a draft to start writing
+                  your article.
+                </span>
+              </div>
+            )}
           </div>
         </div>
         {sidebarOpen && (
@@ -929,40 +1412,91 @@ function EditorControls({ owner, blockIds }) {
                 <PanelRightClose size={17} />
               </button>
             </div>
+            {ownerFrozen && sections.length > 0 && (
+              <p className="blog-empty">
+                After first publication, only prices can change. Every section
+                must keep a price.
+              </p>
+            )}
             {sections.length === 0 ? (
               <p className="blog-empty">
-                No monetized sections yet. Select part of your article and
-                assign a price.
+                Select at least three words in your article to create a premium
+                section.
               </p>
             ) : (
-              sections.map((section, index) => (
-                <section className="blog-section" key={section.id}>
-                  <div>
-                    <strong>
-                      <LockKeyhole size={14} />{" "}
-                      {section.label || `Section ${index + 1}`}
-                    </strong>
-                    <b>{formatPricePaise(section.pricePaise)}</b>
-                  </div>
-                  <button
-                    onClick={() => {
-                      setError("");
-                      setDialog({
-                        editId: section.id,
-                        text: "",
-                        price: String(section.pricePaise / 100),
-                        label: section.label || "",
-                        teaser: section.teaser || "",
-                      });
-                    }}
+              sections.map((section, index) => {
+                const { text } = validateTextRange(
+                  savedDocument,
+                  section.selection.range,
+                );
+                const label = `Section ${index + 1}`;
+                return (
+                  <section
+                    className={`blog-section${activeSection === section.id ? " blog-section-active" : ""}`}
+                    key={section.id}
                   >
-                    Edit
-                  </button>
-                  <button onClick={() => removeSection(section.id)}>
-                    <Trash2 size={14} /> Remove
-                  </button>
-                </section>
-              ))
+                    <div>
+                      <button
+                        type="button"
+                        aria-pressed={activeSection === section.id}
+                        onClick={() => chooseSection(section.id, true, true)}
+                      >
+                        <LockKeyhole size={14} /> {label}
+                      </button>
+                      <b>
+                        {section.price_minor === null
+                          ? "Unpriced"
+                          : formatPricePaise(section.price_minor)}
+                      </b>
+                    </div>
+                    <p className="blog-section-excerpt">{text}</p>
+                    <small>{text.trim().split(/\s+/u).length} words</small>
+                    <div className="blog-section-actions">
+                      <button
+                        type="button"
+                        disabled={managementDisabled}
+                        onClick={() => {
+                          chooseSection(section.id);
+                          setError("");
+                          setDialog({
+                            mode: "price",
+                            sectionId: section.id,
+                            price:
+                              section.price_minor === null
+                                ? ""
+                                : formatPricePaise(section.price_minor).slice(
+                                    1,
+                                  ),
+                          });
+                        }}
+                      >
+                        Edit price
+                      </button>
+                      <button
+                        type="button"
+                        disabled={managementDisabled || ownerFrozen}
+                        onClick={() => {
+                          chooseSection(section.id);
+                          beginAdjustment(section.id);
+                        }}
+                      >
+                        Adjust selection
+                      </button>
+                      <button
+                        type="button"
+                        disabled={managementDisabled || ownerFrozen}
+                        onClick={() => {
+                          chooseSection(section.id);
+                          setError("");
+                          setDialog({ mode: "remove", sectionId: section.id });
+                        }}
+                      >
+                        <Trash2 size={14} /> Remove
+                      </button>
+                    </div>
+                  </section>
+                );
+              })
             )}
             <div className="blog-summary">
               <span>
@@ -973,7 +1507,7 @@ function EditorControls({ owner, blockIds }) {
                 <strong>
                   {formatPricePaise(
                     sections.reduce(
-                      (sum, section) => sum + section.pricePaise,
+                      (sum, section) => sum + (section.price_minor || 0),
                       0,
                     ),
                   )}
@@ -989,7 +1523,7 @@ function EditorControls({ owner, blockIds }) {
           {Math.ceil(stats.words / 200)} min read
         </span>
         <span>
-          {sections.length} local selections · {serverState}
+          {sections.length} saved sections · {serverState}
         </span>
       </footer>
       {error && !dialog && (
@@ -1001,51 +1535,49 @@ function EditorControls({ owner, blockIds }) {
         <dialog
           className="blog-dialog"
           ref={dialogRef}
-          onCancel={() => {
+          aria-labelledby="blog-section-dialog-title"
+          onCancel={(event) => {
+            if (busy) {
+              event.preventDefault();
+              return;
+            }
             setDialog(null);
             setError("");
           }}
         >
-          <form onSubmit={confirmSelection}>
-            <h2>
-              {dialog.editId ? "Edit monetization" : "Monetize selection"}
-            </h2>
+          <form
+            onSubmit={
+              dialog.mode === "create"
+                ? createConfirmedSelection
+                : manageExistingSection
+            }
+          >
+            <h2 id="blog-section-dialog-title">{dialogTitle[dialog.mode]}</h2>
             <p>
-              Set the price readers will pay to unlock this part of your
-              article.
+              {dialog.mode === "remove"
+                ? "This will make the selected passage freely accessible if the blog is subsequently published. Your original text will be kept."
+                : dialog.mode === "adjust"
+                  ? "The section keeps its current price and moves to this passage."
+                  : "Set the price readers will pay to unlock this part of your article."}
             </p>
             {dialog.text && (
               <div className="blog-selection-preview">{dialog.text}</div>
             )}
-            <label>
-              Price in INR
-              <input
-                required
-                inputMode="decimal"
-                value={dialog.price}
-                onChange={(event) =>
-                  setDialog({ ...dialog, price: event.target.value })
-                }
-              />
-            </label>
-            <label>
-              Section label <span>(optional)</span>
-              <input
-                value={dialog.label}
-                onChange={(event) =>
-                  setDialog({ ...dialog, label: event.target.value })
-                }
-              />
-            </label>
-            <label>
-              Public teaser <span>(optional)</span>
-              <input
-                value={dialog.teaser}
-                onChange={(event) =>
-                  setDialog({ ...dialog, teaser: event.target.value })
-                }
-              />
-            </label>
+            {(dialog.mode === "create" || dialog.mode === "price") && (
+              <label>
+                Price in INR{" "}
+                {!ownerFrozen && <span>(optional for drafts)</span>}
+                <input
+                  inputMode="decimal"
+                  disabled={busy}
+                  placeholder="e.g. 5.50"
+                  value={dialog.price}
+                  onChange={(event) =>
+                    setDialog({ ...dialog, price: event.target.value })
+                  }
+                />
+              </label>
+            )}
             {error && (
               <p role="alert" className="blog-dialog-error">
                 {error}
@@ -1054,6 +1586,7 @@ function EditorControls({ owner, blockIds }) {
             <div className="blog-dialog-actions">
               <button
                 type="button"
+                disabled={busy}
                 onClick={() => {
                   setDialog(null);
                   setError("");
@@ -1061,7 +1594,23 @@ function EditorControls({ owner, blockIds }) {
               >
                 Cancel
               </button>
-              <button type="submit">Confirm</button>
+              <button
+                type="submit"
+                disabled={
+                  busy ||
+                  [
+                    "Sync required",
+                    "Conflict detected",
+                    "Save failed",
+                  ].includes(serverState)
+                }
+              >
+                {busy
+                  ? "Saving…"
+                  : dialog.mode === "remove"
+                    ? "Remove monetization"
+                    : "Save section"}
+              </button>
             </div>
           </form>
         </dialog>
@@ -1075,13 +1624,12 @@ function EditorControls({ owner, blockIds }) {
 
 function AuthenticatedBlogEditor({ owner }) {
   const blockIds = useRef(new Map());
-  const config = owner
-    ? {
-        ...lexicalConfig,
-        editorState: () =>
-          $restoreBlogDocument(owner.document, blockIds.current),
-      }
-    : lexicalConfig;
+  const config = {
+    ...createBlogEditorConfig(),
+    ...(owner
+      ? { editorState: () => $initializeOwnerBlog(owner, blockIds.current) }
+      : {}),
+  };
   return (
     <LexicalComposer initialConfig={config}>
       <div className="blog-editor">

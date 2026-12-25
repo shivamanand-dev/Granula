@@ -2,6 +2,7 @@ import { apiRequest } from "../../../lib/api/client.js";
 import { getCsrfToken } from "../../../lib/api/csrf.js";
 import { ApiError } from "../../../lib/api/errors.js";
 import { UUID } from "../../reader/services/content.service.js";
+import { sameTextSelection } from "../utils/blogDocument.js";
 
 function fail(message = "The server returned invalid blog data.") {
   throw new ApiError(message, { code: "INVALID_RESPONSE" });
@@ -52,7 +53,15 @@ export function validateOwnerBlog(data, id) {
 }
 async function mutate(
   path,
-  { body, context, expectedRevision, key, method = "POST", signal },
+  {
+    body,
+    context,
+    expectedRevision,
+    key,
+    method = "POST",
+    signal,
+    expectedStatus,
+  },
 ) {
   if (!context)
     throw new ApiError("Restore your session before editing.", {
@@ -76,6 +85,7 @@ async function mutate(
     headers["X-Expected-Revision"] = String(expectedRevision);
   const response = await apiRequest(path, { method, body, headers, signal });
   verifyContext(response, context);
+  if (expectedStatus && response.status !== expectedStatus) fail();
   revision(response);
   return response.data;
 }
@@ -108,22 +118,65 @@ export async function listOwnedBlogs({ context, page = 1, signal } = {}) {
   return response.data;
 }
 export async function createTextSection(id, body, options) {
-  return mutate(`${contentPath(id)}/sections`, { ...options, body });
+  const data = await mutate(`${contentPath(id)}/sections`, {
+    ...options,
+    body,
+  });
+  const section = data.section;
+  if (
+    !UUID.test(section?.id || "") ||
+    section.content_id !== id ||
+    !sameTextSelection(section.selection, body.selection) ||
+    section.currency !== "INR" ||
+    section.price_minor !== body.price_minor ||
+    data.revision <= options.expectedRevision
+  )
+    fail("The server returned an inconsistent premium section.");
+  return data;
 }
 export async function updateTextSection(id, sectionId, body, options) {
   if (!UUID.test(sectionId || "")) fail();
-  return mutate(`${contentPath(id)}/sections/${sectionId}`, {
+  const data = await mutate(`${contentPath(id)}/sections/${sectionId}`, {
     ...options,
     method: "PATCH",
     body,
+    expectedStatus: 200,
   });
+  const section = data.section;
+  if (
+    section?.id !== sectionId ||
+    section.content_id !== id ||
+    section.selection?.kind !== "text" ||
+    section.currency !== "INR" ||
+    (section.price_minor !== null &&
+      (!Number.isSafeInteger(section.price_minor) ||
+        section.price_minor <= 0)) ||
+    data.revision <= options.expectedRevision
+  )
+    fail();
+  return data;
 }
 export async function deleteTextSection(id, sectionId, options) {
   if (!UUID.test(sectionId || "")) fail();
-  return mutate(`${contentPath(id)}/sections/${sectionId}`, {
+  const data = await mutate(`${contentPath(id)}/sections/${sectionId}`, {
     ...options,
     method: "DELETE",
+    expectedStatus: 200,
   });
+  if (data.revision <= options.expectedRevision) fail();
+  return data;
+}
+
+export async function getBlogPriceLimits(signal) {
+  const { data } = await apiRequest("/config", { signal });
+  const { min_price_minor: min, max_price_minor: max } = data || {};
+  return data?.currency === "INR" &&
+    Number.isSafeInteger(min) &&
+    Number.isSafeInteger(max) &&
+    min > 0 &&
+    max >= min
+    ? { min, max }
+    : null;
 }
 export async function getBlogPreview(
   id,

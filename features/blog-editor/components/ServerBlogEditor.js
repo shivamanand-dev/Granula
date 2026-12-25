@@ -26,11 +26,20 @@ function OwnedBlog({ id, userId }) {
         validateDocument(data.document);
         validateSectionRanges(data.document, data.sections);
         if (
-          data.document.blocks.some((block) => block.kind !== "paragraph") ||
-          data.sections.length
+          data.sections.some(
+            (section) =>
+              section.currency !== "INR" ||
+              (section.price_minor !== null &&
+                (!Number.isSafeInteger(section.price_minor) ||
+                  section.price_minor <= 0)),
+          )
         )
           throw new Error(
-            "This blog contains sections or block types that cannot yet be safely restored in the editor. Your server draft remains unchanged.",
+            "This blog has invalid premium section pricing. Your server draft remains unchanged.",
+          );
+        if (data.document.blocks.some((block) => block.kind !== "paragraph"))
+          throw new Error(
+            "This blog contains block types that cannot yet be safely restored in the editor. Your server draft remains unchanged.",
           );
         if (!controller.signal.aborted) {
           try {

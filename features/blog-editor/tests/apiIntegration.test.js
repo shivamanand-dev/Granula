@@ -2,7 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHeadlessEditor } from "@lexical/headless";
-import { $createParagraphNode, $createTextNode, $getRoot } from "lexical";
+import {
+  $createParagraphNode,
+  $createTextNode,
+  $createRangeSelection,
+  $getRoot,
+  $setSelection,
+  SELECTION_CHANGE_COMMAND,
+} from "lexical";
 import { MarkNode } from "@lexical/mark";
 import {
   $restoreBlogDocument,
@@ -17,8 +24,23 @@ import {
   createBlog,
   updateBlog,
   getBlogPreview,
+  createTextSection,
 } from "../services/blog.service.js";
+import { applyConfirmedSectionHighlight } from "../utils/confirmedSection.js";
+import {
+  persistSectionChange,
+  sectionChange,
+  reconcileSectionHighlights,
+} from "../utils/manageSection.js";
 import { setCsrfToken } from "../../../lib/api/csrf.js";
+import {
+  $selectionToTextRange,
+  $captureSelectionIntent,
+} from "../utils/selectionRange.js";
+import { $indexMonetization } from "../utils/annotations.js";
+import { assertSafeSectionEdits } from "../utils/sectionEditGuard.js";
+import { $initializeOwnerBlog } from "../utils/blogEditorConfig.js";
+import { registerBlogSelectionListener } from "../utils/editorSelection.js";
 import {
   fingerprintBlog,
   readBlogRecovery,
@@ -40,6 +62,255 @@ const preview =
   openapi.paths["/studio/contents/{content_id}/preview/"].get.responses["200"]
     .content["application/json"].examples.default.value;
 const context = "blog-test-context";
+
+test("management validates exact prices and permits a replacement over its own range only", () => {
+  const document = {
+    blocks: [
+      {
+        id: id(1),
+        kind: "paragraph",
+        runs: [{ text: "one two three four five six seven", marks: [] }],
+      },
+    ],
+  };
+  const range = (start, end) => ({
+    start: { block_id: id(1), offset_utf16: start },
+    end: { block_id: id(1), offset_utf16: end },
+  });
+  const section = {
+    id: id(2),
+    selection: { kind: "text", range: range(0, 13) },
+  };
+  const other = {
+    id: id(3),
+    selection: { kind: "text", range: range(19, 33) },
+  };
+  const sections = [section, other];
+  const adjust = {
+    mode: "adjust",
+    range: range(4, 18),
+    text: "two three four",
+  };
+  assert.deepEqual(sectionChange(adjust, section, document, sections, false), {
+    selection: { kind: "text", range: adjust.range },
+  });
+  assert.throws(
+    () =>
+      sectionChange(
+        { ...adjust, range: range(4, 23), text: "two three four five" },
+        section,
+        document,
+        sections,
+        false,
+      ),
+    /overlaps/,
+  );
+  const price = (value, frozen = false) =>
+    sectionChange(
+      { mode: "price", price: value },
+      section,
+      document,
+      sections,
+      frozen,
+    );
+  assert.deepEqual(price("25.99", true), { price_minor: 2599 });
+  assert.deepEqual(price(""), { price_minor: null });
+  for (const value of ["0", "-2", "5.005", "1e3"])
+    assert.throws(() => price(value));
+  assert.throws(() => price("", true));
+  assert.throws(
+    () => sectionChange(adjust, section, document, sections, true),
+    /locked/,
+  );
+  assert.throws(
+    () => sectionChange({ mode: "remove" }, section, document, sections, true),
+    /locked/,
+  );
+});
+
+test("management patches price, reconciles stale or interrupted requests, and removes only the confirmed highlight", async () => {
+  const original = globalThis.fetch;
+  setCsrfToken("csrf");
+  const document = {
+    blocks: [
+      {
+        id: id(1),
+        kind: "paragraph",
+        runs: [
+          { text: "one two three ", marks: ["bold"] },
+          { text: "four five six", marks: ["italic"] },
+        ],
+      },
+    ],
+  };
+  const make = (n, start, end) => ({
+    id: id(n),
+    content_id: draft.id,
+    currency: "INR",
+    price_minor: null,
+    selection: {
+      kind: "text",
+      range: {
+        start: { block_id: id(1), offset_utf16: start },
+        end: { block_id: id(1), offset_utf16: end },
+      },
+    },
+  });
+  let section = make(2, 0, 13);
+  const other = make(3, 14, 27);
+  const instance = editor();
+  const blockIds = new Map();
+  instance.update(
+    () => $restoreBlogDocument(document, blockIds, [section, other]),
+    { discrete: true },
+  );
+  const reply = (data) =>
+    new Response(JSON.stringify(data), {
+      headers: {
+        "Content-Type": "application/json",
+        "X-Auth-Context": context,
+        "X-Content-Revision": String(data.revision),
+      },
+    });
+  const options = (expectedRevision) => ({ context, expectedRevision });
+  try {
+    globalThis.fetch = async (url, request) => {
+      assert.ok(url.endsWith(`/sections/${section.id}`));
+      assert.equal(request.method, "PATCH");
+      assert.equal(request.headers.get("X-Expected-Revision"), "1");
+      assert.equal(request.headers.get("X-CSRFToken"), "csrf");
+      assert.deepEqual(JSON.parse(request.body), { price_minor: 550 });
+      return reply({ revision: 2, section: { ...section, price_minor: 550 } });
+    };
+    section = (
+      await persistSectionChange(
+        draft.id,
+        section,
+        { price_minor: 550 },
+        options(1),
+      )
+    ).section;
+    let writes = 0;
+    for (const scenario of ["stale", "network"]) {
+      globalThis.fetch = async (_url, request) => {
+        if (request.method === "GET")
+          return reply({
+            ...draft,
+            revision: 3,
+            document,
+            sections: [
+              scenario === "stale" ? section : { ...section, price_minor: 650 },
+              other,
+            ],
+          });
+        writes++;
+        if (scenario === "network") throw new Error("connection lost");
+        return new Response(
+          JSON.stringify({ error: { code: "STALE_REVISION" } }),
+          { status: 412 },
+        );
+      };
+      const result = await persistSectionChange(
+        draft.id,
+        section,
+        { price_minor: 650 },
+        options(2),
+      );
+      assert.equal(result.applied, scenario === "network");
+      assert.equal(result.latest.revision, 3);
+    }
+    assert.equal(writes, 2);
+    const replacement = {
+      kind: "text",
+      range: {
+        start: { block_id: id(1), offset_utf16: 4 },
+        end: { block_id: id(1), offset_utf16: 18 },
+      },
+    };
+    // A second isolated draft fixture tests replacement with the same UUID.
+    const adjustmentEditor = editor();
+    const adjustmentIds = new Map();
+    adjustmentEditor.update(
+      () => $restoreBlogDocument(document, adjustmentIds, [section]),
+      { discrete: true },
+    );
+    globalThis.fetch = async (_url, request) => {
+      assert.equal(request.method, "PATCH");
+      assert.deepEqual(JSON.parse(request.body), { selection: replacement });
+      return reply({
+        revision: 4,
+        section: { ...section, selection: replacement },
+      });
+    };
+    const adjusted = await persistSectionChange(
+      draft.id,
+      section,
+      { selection: replacement },
+      options(3),
+    );
+    assert.equal(adjusted.section.id, section.id);
+    assert.equal(adjusted.section.price_minor, 550);
+    reconcileSectionHighlights(
+      adjustmentEditor,
+      "adjust",
+      section.id,
+      document,
+      adjustmentIds,
+      [adjusted.section],
+    );
+    adjustmentEditor.getEditorState().read(() => {
+      assert.equal(
+        $indexMonetization().get(section.id).join(""),
+        "two three four",
+      );
+    });
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          error: { code: "INVALID_PRICE", message: "Price rejected" },
+        }),
+        { status: 400 },
+      );
+    await assert.rejects(
+      persistSectionChange(draft.id, section, { price_minor: 999 }, options(3)),
+      /Price rejected/,
+    );
+    globalThis.fetch = async (_url, request) => {
+      assert.equal(request.method, "DELETE");
+      assert.equal(request.body, undefined);
+      assert.equal(request.headers.get("X-Expected-Revision"), "3");
+      return reply({ revision: 4 });
+    };
+    const removed = await persistSectionChange(
+      draft.id,
+      section,
+      null,
+      options(3),
+    );
+    assert.deepEqual(removed, { revision: 4, section: null });
+    reconcileSectionHighlights(
+      instance,
+      "remove",
+      section.id,
+      document,
+      blockIds,
+      [other],
+    );
+    instance.getEditorState().read(() => {
+      assert.equal($indexMonetization().has(section.id), false);
+      assert.deepEqual($indexMonetization().get(other.id), ["four five six"]);
+      const saved = $serializeBlogDocument(
+        blockIds,
+        undefined,
+        new Set([other.id]),
+      );
+      assert.deepEqual(saved, document);
+    });
+  } finally {
+    globalThis.fetch = original;
+    setCsrfToken(null);
+  }
+});
 test("creation recovery keeps only account-scoped identifiers and payload fingerprint", async () => {
   const values = new Map();
   const storage = {
@@ -73,6 +344,102 @@ const editor = () =>
     },
   });
 
+test("selection mapping uses block-wide UTF-16 offsets across formatted nodes and paragraphs", () => {
+  const instance = editor();
+  const ids = new Map();
+  const doc = {
+    blocks: [
+      {
+        id: id(1),
+        kind: "paragraph",
+        runs: [
+          { text: "A😀 one ", marks: [] },
+          { text: "two", marks: ["bold"] },
+        ],
+      },
+      {
+        id: id(2),
+        kind: "paragraph",
+        runs: [{ text: "three four", marks: [] }],
+      },
+    ],
+  };
+  instance.update(() => $restoreBlogDocument(doc, ids), { discrete: true });
+  instance.getEditorState().read(() => {
+    const [first, second] = $getRoot().getChildren();
+    const [plain] = first.getChildren();
+    const [tail] = second.getChildren();
+    const selection = $createRangeSelection();
+    selection.anchor.set(tail.getKey(), 5, "text");
+    selection.focus.set(plain.getKey(), 1, "text");
+    const range = $selectionToTextRange(selection, doc, ids);
+    assert.deepEqual(range, {
+      start: { block_id: id(1), offset_utf16: 1 },
+      end: { block_id: id(2), offset_utf16: 5 },
+    });
+    assert.throws(
+      () =>
+        $selectionToTextRange(selection, doc, ids, [{ selection: { range } }]),
+      /overlaps/,
+    );
+    const intent = $captureSelectionIntent(selection, doc, ids, [], 7);
+    selection.anchor.set(tail.getKey(), 0, "text");
+    assert.deepEqual(intent.range, range);
+    assert.equal(intent.selection.anchor.offset, 5);
+    assert.equal(intent.revision, 7);
+  });
+});
+test("editor selection listener captures and retains a validated intent across focus loss", () => {
+  const instance = editor();
+  const ids = new Map();
+  const doc = {
+    blocks: [
+      {
+        id: id(1),
+        kind: "paragraph",
+        runs: [{ text: "one two three four", marks: [] }],
+      },
+    ],
+  };
+  instance.update(() => $restoreBlogDocument(doc, ids), { discrete: true });
+  let intent = null;
+  let status = "";
+  const unregister = registerBlogSelectionListener(instance, {
+    blockIds: () => ids,
+    getSections: () => [],
+    getRevision: () => 3,
+    unavailableReason: () => "",
+    onIntent: (value) => {
+      intent = value;
+    },
+    onStatus: (value) => {
+      status = value;
+    },
+  });
+  instance.update(
+    () => {
+      const node = $getRoot().getFirstChild().getFirstChild();
+      const selection = $createRangeSelection();
+      selection.anchor.set(node.getKey(), 0, "text");
+      selection.focus.set(node.getKey(), 13, "text");
+      $setSelection(selection);
+      instance.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined);
+    },
+    { discrete: true },
+  );
+  assert.equal(intent.range.end.offset_utf16, 13);
+  assert.match(status, /ready/i);
+  instance.update(
+    () => {
+      $setSelection(null);
+      instance.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined);
+    },
+    { discrete: true },
+  );
+  assert.equal(intent.range.end.offset_utf16, 13);
+  unregister();
+});
+
 test("paragraph document round-trip preserves UUIDs, Unicode and supported formatting", () => {
   const doc = {
     blocks: [
@@ -94,6 +461,107 @@ test("paragraph document round-trip preserves UUIDs, Unicode and supported forma
     .getEditorState()
     .read(() => $serializeBlogDocument(ids));
   assert.deepEqual(result, doc);
+});
+test("restores server section highlights across paragraphs and formatted runs", () => {
+  const instance = editor();
+  const ids = new Map();
+  const doc = {
+    blocks: [
+      {
+        id: id(1),
+        kind: "paragraph",
+        runs: [
+          { text: "One two ", marks: [] },
+          { text: "three", marks: ["bold"] },
+        ],
+      },
+      {
+        id: id(2),
+        kind: "paragraph",
+        runs: [{ text: "four five", marks: [] }],
+      },
+    ],
+  };
+  const section = {
+    id: id(3),
+    selection: {
+      kind: "text",
+      range: {
+        start: { block_id: id(1), offset_utf16: 4 },
+        end: { block_id: id(2), offset_utf16: 4 },
+      },
+    },
+  };
+  const initialize = () =>
+    $initializeOwnerBlog({ document: doc, sections: [section] }, ids);
+  instance.update(initialize, {
+    discrete: true,
+  });
+  instance.update(initialize, {
+    discrete: true,
+  });
+  instance.getEditorState().read(() => {
+    assert.deepEqual($indexMonetization().get(id(3)), ["two three", "four"]);
+    const serialized = $serializeBlogDocument(
+      ids,
+      () => id(4),
+      new Set([id(3)]),
+    );
+    assert.deepEqual(
+      serialized.blocks.map((block) =>
+        block.runs.map((run) => run.text).join(""),
+      ),
+      ["One two three", "four five"],
+    );
+    assert.deepEqual(serialized.blocks[0].runs.at(-1).marks, ["bold"]);
+    assert.doesNotThrow(() =>
+      assertSafeSectionEdits(doc, serialized, [section], $indexMonetization()),
+    );
+    const safe = structuredClone(serialized);
+    safe.blocks[1].runs.at(-1).text += " more";
+    assert.doesNotThrow(() =>
+      assertSafeSectionEdits(doc, safe, [section], $indexMonetization()),
+    );
+    const unsafe = structuredClone(serialized);
+    unsafe.blocks[0].runs[0].text = "Changed ";
+    assert.throws(
+      () =>
+        assertSafeSectionEdits(doc, unsafe, [section], $indexMonetization()),
+      /Undo/i,
+    );
+  });
+});
+test("the editor initialization rejects inconsistent server section ranges", () => {
+  const instance = editor();
+  const document = {
+    blocks: [
+      {
+        id: id(1),
+        kind: "paragraph",
+        runs: [{ text: "one two three", marks: [] }],
+      },
+    ],
+  };
+  const sections = [
+    {
+      id: id(2),
+      selection: {
+        kind: "text",
+        range: {
+          start: { block_id: id(1), offset_utf16: 0 },
+          end: { block_id: id(1), offset_utf16: 99 },
+        },
+      },
+    },
+  ];
+  assert.throws(
+    () =>
+      instance.update(
+        () => $initializeOwnerBlog({ document, sections }, new Map()),
+        { discrete: true },
+      ),
+    /invalid/i,
+  );
 });
 test("unsupported formatting is rejected instead of silently discarded", () => {
   const instance = editor();
@@ -194,6 +662,219 @@ test("draft save sends expected revision and explicit section remaps", async () 
       (await updateBlog(draft.id, body, { context, expectedRevision: 1 }))
         .revision,
       2,
+    );
+  } finally {
+    globalThis.fetch = original;
+    setCsrfToken(null);
+  }
+});
+test("section request and confirmed highlight use the server identity and revision", async () => {
+  const original = globalThis.fetch;
+  setCsrfToken("csrf");
+  const instance = editor();
+  const ids = new Map();
+  const document = {
+    blocks: [
+      {
+        id: id(1),
+        kind: "paragraph",
+        runs: [{ text: "one two three four", marks: [] }],
+      },
+    ],
+  };
+  instance.update(() => $restoreBlogDocument(document, ids), {
+    discrete: true,
+  });
+  let intent;
+  instance.getEditorState().read(() => {
+    const node = $getRoot().getFirstChild().getFirstChild();
+    const selection = $createRangeSelection();
+    selection.anchor.set(node.getKey(), 0, "text");
+    selection.focus.set(node.getKey(), 13, "text");
+    intent = $captureSelectionIntent(selection, document, ids, [], 0);
+  });
+  const body = {
+    selection: { kind: "text", range: intent.range },
+    price_minor: 550,
+  };
+  const section = {
+    id: id(8),
+    content_id: draft.id,
+    selection: body.selection,
+    price_minor: 550,
+    currency: "INR",
+  };
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, `/api/v1/studio/contents/${draft.id}/sections`);
+    assert.equal(options.method, "POST");
+    assert.equal(options.headers.get("X-Expected-Revision"), "1");
+    assert.equal(options.headers.get("X-Auth-Context"), context);
+    assert.equal(options.headers.get("X-CSRFToken"), "csrf");
+    assert.equal(options.headers.get("Idempotency-Key"), null);
+    assert.deepEqual(JSON.parse(options.body), body);
+    return new Response(JSON.stringify({ revision: 2, section }), {
+      status: 201,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Auth-Context": context,
+        "X-Content-Revision": "2",
+      },
+    });
+  };
+  try {
+    const result = await createTextSection(draft.id, body, {
+      context,
+      expectedRevision: 1,
+    });
+    const saved = applyConfirmedSectionHighlight(instance, {
+      section: result.section,
+      intent,
+      document,
+      sections: [],
+      blockIds: ids,
+    });
+    assert.equal(result.revision, 2);
+    assert.equal(saved[0].id, id(8));
+    assert.equal(saved[0].price_minor, 550);
+    instance
+      .getEditorState()
+      .read(() =>
+        assert.deepEqual($indexMonetization().get(id(8)), ["one two three"]),
+      );
+    const restored = editor();
+    restored.update(
+      () => $initializeOwnerBlog({ document, sections: saved }, new Map()),
+      { discrete: true },
+    );
+    restored
+      .getEditorState()
+      .read(() =>
+        assert.deepEqual($indexMonetization().get(id(8)), ["one two three"]),
+      );
+  } finally {
+    globalThis.fetch = original;
+    setCsrfToken(null);
+  }
+});
+test("multiple adjacent confirmed sections restore independently", () => {
+  const instance = editor();
+  const document = {
+    blocks: [
+      {
+        id: id(1),
+        kind: "paragraph",
+        runs: [{ text: "one two threefour five six", marks: [] }],
+      },
+    ],
+  };
+  const section = (sectionId, start, end) => ({
+    id: id(sectionId),
+    selection: {
+      kind: "text",
+      range: {
+        start: { block_id: id(1), offset_utf16: start },
+        end: { block_id: id(1), offset_utf16: end },
+      },
+    },
+  });
+  instance.update(
+    () =>
+      $initializeOwnerBlog(
+        { document, sections: [section(2, 0, 13), section(3, 13, 26)] },
+        new Map(),
+      ),
+    { discrete: true },
+  );
+  instance.getEditorState().read(() => {
+    assert.deepEqual($indexMonetization().get(id(2)), ["one two three"]);
+    assert.deepEqual($indexMonetization().get(id(3)), ["four five six"]);
+  });
+});
+test("confirmed highlights can be applied independently to adjacent selections", () => {
+  const instance = editor();
+  const ids = new Map();
+  const document = {
+    blocks: [
+      {
+        id: id(1),
+        kind: "paragraph",
+        runs: [{ text: "one two threefour five six", marks: [] }],
+      },
+    ],
+  };
+  instance.update(() => $restoreBlogDocument(document, ids), {
+    discrete: true,
+  });
+  let sections = [];
+  for (const sectionId of [2, 3]) {
+    let intent;
+    instance.getEditorState().read(() => {
+      const node = $getRoot().getFirstChild().getAllTextNodes().at(-1);
+      const selection = $createRangeSelection();
+      selection.anchor.set(node.getKey(), 0, "text");
+      selection.focus.set(node.getKey(), 13, "text");
+      intent = $captureSelectionIntent(selection, document, ids, sections, 0);
+    });
+    const section = {
+      id: id(sectionId),
+      selection: { kind: "text", range: intent.range },
+    };
+    sections = applyConfirmedSectionHighlight(instance, {
+      section,
+      intent,
+      document,
+      sections,
+      blockIds: ids,
+    });
+  }
+  instance.getEditorState().read(() => {
+    assert.deepEqual($indexMonetization().get(id(2)), ["one two three"]);
+    assert.deepEqual($indexMonetization().get(id(3)), ["four five six"]);
+  });
+});
+test("unpriced section creation rejects a mismatched server section", async () => {
+  const original = globalThis.fetch;
+  setCsrfToken("csrf");
+  const selection = {
+    kind: "text",
+    range: {
+      start: { block_id: id(1), offset_utf16: 0 },
+      end: { block_id: id(1), offset_utf16: 13 },
+    },
+  };
+  const body = { selection, price_minor: null };
+  let section = {
+    id: id(2),
+    content_id: draft.id,
+    selection,
+    price_minor: null,
+    currency: "INR",
+  };
+  globalThis.fetch = async (_url, options) => {
+    assert.deepEqual(JSON.parse(options.body), body);
+    return new Response(JSON.stringify({ revision: 2, section }), {
+      status: 201,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Auth-Context": context,
+        "X-Content-Revision": "2",
+      },
+    });
+  };
+  try {
+    assert.equal(
+      (
+        await createTextSection(draft.id, body, {
+          context,
+          expectedRevision: 1,
+        })
+      ).section.price_minor,
+      null,
+    );
+    section = { ...section, content_id: id(99) };
+    await assert.rejects(
+      createTextSection(draft.id, body, { context, expectedRevision: 1 }),
+      /inconsistent/,
     );
   } finally {
     globalThis.fetch = original;
