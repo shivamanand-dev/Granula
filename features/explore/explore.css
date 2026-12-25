@@ -262,9 +262,26 @@
 .explore-card-media {
   position: relative;
   overflow: hidden;
+  aspect-ratio: 16 / 10;
   background: var(--background-secondary);
 }
+.explore-card-media.has-preview {
+  aspect-ratio: auto;
+}
+.explore-media-placeholder {
+  display: grid;
+  min-height: 150px;
+  place-items: center;
+  background: var(--gradient-creator-surface);
+  color: var(--text-secondary);
+}
+.explore-card-media > .explore-media-placeholder {
+  height: 100%;
+}
 .explore-card-media img {
+  display: block;
+  width: 100%;
+  height: auto;
   object-fit: cover;
   transition: transform 0.4s;
 }
@@ -273,6 +290,11 @@
 }
 .explore-editorial .explore-card-media {
   aspect-ratio: 1.55 !important;
+}
+.explore-reader-unavailable {
+  margin: 12px 0 0;
+  color: var(--text-secondary);
+  font-size: 11px;
 }
 .explore-card-body {
   padding: 18px;

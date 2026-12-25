@@ -1,5 +1,5 @@
-﻿"use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Search,
   X,
@@ -8,18 +8,17 @@ import {
   Image as ImageIcon,
   Video,
   Headphones,
-  ChevronDown,
 } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 import {
   EXPLORE_CONFIG,
   CONTENT_TYPES,
   TOPICS,
 } from "../config/explore.config";
-import { loadExplorePage } from "../services/explore.actions";
+import { listPublished, appendUniquePosts } from "../services/explore.service";
 import { PostCard, MasonryGrid, EditorialGrid } from "./PostCard";
 import GuestFeedOverlay from "./GuestFeedOverlay";
 import { BRAND } from "@/config/brand.config";
-import { filterPosts } from "../utils/filterPosts";
 import useSlidingIndicator from "../hooks/useSlidingIndicator";
 
 const icons = {
@@ -29,21 +28,19 @@ const icons = {
   video: Video,
   audio: Headphones,
 };
-const defaults = { type: "all", category: "all", query: "", sort: "latest" };
-const sorts = ["latest", "price-asc", "price-desc"];
+const defaults = { type: "all", category: "all", query: "" };
+const empty = { posts: [], nextPage: null, loginRequired: false };
 
 function readFilters() {
   const params = new URLSearchParams(window.location.search);
   const type = params.get("type");
   const category = params.get("category");
-  const sort = params.get("sort");
   return {
-    type: ["all", "blog", "image"].includes(type) ? type : "all",
+    type: ["blog", "image"].includes(type) ? type : "all",
     category:
       TOPICS.find((item) => item.toLowerCase() === category?.toLowerCase()) ||
       "all",
-    query: (params.get("q") || "").slice(0, 150),
-    sort: sorts.includes(sort) ? sort : "latest",
+    query: (params.get("q") || "").slice(0, 100),
   };
 }
 function toParams(filters) {
@@ -52,7 +49,6 @@ function toParams(filters) {
   if (filters.category !== "all")
     params.set("category", filters.category.toLowerCase());
   if (filters.query.trim()) params.set("q", filters.query.trim());
-  if (filters.sort !== "latest") params.set("sort", filters.sort);
   return params.toString();
 }
 function Skeleton({ type }) {
@@ -72,19 +68,21 @@ function Skeleton({ type }) {
   );
 }
 
-export default function ExplorePage({ initial, authenticated }) {
+export default function ExplorePage() {
+  const { status, user } = useAuth();
   const [filters, setFilters] = useState(defaults);
   const [query, setQuery] = useState("");
   const [ready, setReady] = useState(false);
-  const [feed, setFeed] = useState(initial);
+  const [feed, setFeed] = useState({ ...empty, key: null });
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [errorPhase, setErrorPhase] = useState("");
-  const [retryKey, setRetryKey] = useState(0);
+  const [refresh, setRefresh] = useState(0);
   const sentinel = useRef(null);
-  const request = useRef(0);
-  const loadingRef = useRef(false);
-  const initialRequest = useRef(true);
+  const version = useRef(0);
+  const pending = useRef(false);
+  const nextAbort = useRef(null);
   const { containerRef: typeContainerRef, indicatorRef: typeIndicatorRef } =
     useSlidingIndicator(filters.type);
   const {
@@ -131,119 +129,185 @@ export default function ExplorePage({ initial, authenticated }) {
         `/explore${serialized ? `?${serialized}` : ""}`,
       );
   }, [ready, serialized]);
-
   useEffect(() => {
-    if (!authenticated || !ready) return;
-    if (initialRequest.current && serialized === "" && retryKey === 0) {
-      initialRequest.current = false;
-      return;
+    function onFocus() {
+      if (document.visibilityState === "visible")
+        setRefresh((value) => value + 1);
     }
-    initialRequest.current = false;
-    const id = ++request.current;
-    loadingRef.current = true;
-    setLoading(true);
-    setError("");
-    setErrorPhase("");
-    loadExplorePage({
-      ...filters,
-      cursor: 0,
-      pageSize: EXPLORE_CONFIG.initialPostCount,
-    })
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
+
+  const identity =
+    status === "authenticated" && user?.id ? `user:${user.id}` : status;
+  const key = `${identity}|${serialized}|${refresh}`;
+  const eligible =
+    ready &&
+    (status === "guest" ||
+      status === "error" ||
+      (status === "authenticated" && !!user?.id));
+  useEffect(() => {
+    if (!eligible) return;
+    const id = ++version.current;
+    const controller = new AbortController();
+    nextAbort.current?.abort();
+    pending.current = true;
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      setLoading(true);
+      setLoadingMore(false);
+      setError("");
+      setErrorPhase("");
+    });
+    listPublished(
+      {
+        type: filters.type,
+        category: filters.category.toLowerCase(),
+        query: filters.query,
+        page: 1,
+        pageSize: EXPLORE_CONFIG.pageSize,
+      },
+      { signal: controller.signal },
+    )
       .then((result) => {
-        if (id === request.current) setFeed(result);
+        if (id !== version.current || controller.signal.aborted) return;
+        setFeed({
+          key,
+          posts: appendUniquePosts([], result.results),
+          nextPage: result.next_page,
+          loginRequired: result.login_required_for_more,
+        });
       })
-      .catch(() => {
-        if (id === request.current) {
-          setError("We couldn't load posts. Please try again.");
-          setErrorPhase("initial");
-        }
+      .catch((problem) => {
+        if (id !== version.current || controller.signal.aborted) return;
+        setFeed({ ...empty, key });
+        setError(
+          problem.status === 429
+            ? "Too many requests. Please wait and try again."
+            : "We couldn't load posts. Please try again.",
+        );
+        setErrorPhase("initial");
       })
       .finally(() => {
-        if (id === request.current) {
-          loadingRef.current = false;
+        if (id === version.current && !controller.signal.aborted) {
+          pending.current = false;
           setLoading(false);
         }
       });
     return () => {
-      request.current += 1;
-      loadingRef.current = false;
+      controller.abort();
+      nextAbort.current?.abort();
+      version.current += 1;
+      pending.current = false;
     };
-  }, [authenticated, ready, serialized, retryKey, filters]);
+  }, [eligible, key, filters.type, filters.category, filters.query]);
 
+  const current = eligible && feed.key === key ? feed : empty;
+  const initialLoading =
+    !ready ||
+    status === "loading" ||
+    (eligible && (feed.key !== key || loading));
   const loadMore = useCallback(
     async (retry = false) => {
       if (
-        !authenticated ||
-        !feed.hasMore ||
-        loadingRef.current ||
+        !eligible ||
+        feed.key !== key ||
+        !current.nextPage ||
+        current.loginRequired ||
+        pending.current ||
         (error && !retry)
       )
         return;
-      loadingRef.current = true;
-      setLoading(true);
+      const id = version.current;
+      const controller = new AbortController();
+      nextAbort.current = controller;
+      pending.current = true;
+      setLoadingMore(true);
       setError("");
       setErrorPhase("");
-      const id = request.current;
       try {
-        const result = await loadExplorePage({
-          ...filters,
-          cursor: feed.nextCursor,
-          pageSize: EXPLORE_CONFIG.postsPerLoad,
-        });
-        if (id !== request.current) return;
-        setFeed((previous) => {
-          const existing = new Set(previous.posts.map((p) => p.id));
-          return {
-            ...result,
-            posts: [
-              ...previous.posts,
-              ...result.posts.filter((p) => !existing.has(p.id)),
-            ],
-          };
-        });
-      } catch {
-        if (id === request.current) {
-          setError("We couldn't load more posts. Please try again.");
-          setErrorPhase("more");
-        }
+        const result = await listPublished(
+          {
+            type: filters.type,
+            category: filters.category.toLowerCase(),
+            query: filters.query,
+            page: current.nextPage,
+            pageSize: EXPLORE_CONFIG.pageSize,
+          },
+          { signal: controller.signal },
+        );
+        if (id !== version.current || controller.signal.aborted) return;
+        setFeed((previous) =>
+          previous.key === key
+            ? {
+                ...previous,
+                posts: appendUniquePosts(previous.posts, result.results),
+                nextPage: result.next_page,
+                loginRequired: result.login_required_for_more,
+              }
+            : previous,
+        );
+      } catch (problem) {
+        if (id !== version.current || controller.signal.aborted) return;
+        setError(
+          problem.status === 429
+            ? "Too many requests. Please wait and try again."
+            : "We couldn't load more posts. Please try again.",
+        );
+        setErrorPhase("more");
       } finally {
-        if (id === request.current) {
-          loadingRef.current = false;
-          setLoading(false);
+        if (id === version.current && !controller.signal.aborted) {
+          pending.current = false;
+          setLoadingMore(false);
         }
       }
     },
-    [authenticated, feed.hasMore, feed.nextCursor, filters, error],
+    [
+      eligible,
+      feed.key,
+      key,
+      current.nextPage,
+      current.loginRequired,
+      error,
+      filters,
+    ],
   );
   useEffect(() => {
+    const target = sentinel.current;
     if (
-      !authenticated ||
-      !feed.hasMore ||
-      !sentinel.current ||
-      loading ||
-      error
+      !target ||
+      !current.nextPage ||
+      initialLoading ||
+      loadingMore ||
+      error ||
+      typeof IntersectionObserver === "undefined"
     )
       return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting) loadMore();
+        if (entries.some((entry) => entry.isIntersecting)) loadMore();
       },
       { rootMargin: `${EXPLORE_CONFIG.scrollThreshold}px` },
     );
-    observer.observe(sentinel.current);
+    observer.observe(target);
     return () => observer.disconnect();
-  }, [authenticated, feed.hasMore, loading, error, loadMore]);
+  }, [current.nextPage, initialLoading, loadingMore, error, loadMore]);
 
-  const posts = useMemo(
-    () => (authenticated ? feed.posts : filterPosts(initial.posts, filters)),
-    [authenticated, feed.posts, initial.posts, filters],
-  );
   const Grid = filters.type === "blog" ? EditorialGrid : MasonryGrid;
   const returnTo = `/explore${serialized ? `?${serialized}` : ""}`;
   function reset() {
     setQuery("");
     setFilters(defaults);
   }
+  const emptyTitle = filters.query
+    ? "No matching posts found."
+    : filters.category !== "all"
+      ? "No posts found for this topic."
+      : filters.type === "blog"
+        ? "No published blogs yet."
+        : filters.type === "image"
+          ? "No published images yet."
+          : "No published posts yet.";
   return (
     <main className="explore-page wrap">
       <header className="explore-header">
@@ -255,7 +319,7 @@ export default function ExplorePage({ initial, authenticated }) {
           <p>Discover stories, ideas and perspectives worth unlocking.</p>
         </div>
         <span className="explore-header-note">
-          THE {BRAND.name.toUpperCase()} EDIT &nbsp; / &nbsp; SAMPLE CONTENT
+          THE {BRAND.name.toUpperCase()} EDIT
         </span>
       </header>
       <div className="explore-search">
@@ -266,12 +330,17 @@ export default function ExplorePage({ initial, authenticated }) {
         <input
           id="explore-search"
           type="search"
+          maxLength={100}
           placeholder="Search posts, creators and topics..."
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
         {query && (
-          <button aria-label="Clear search" onClick={() => setQuery("")}>
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => setQuery("")}
+          >
             <X size={17} aria-hidden="true" />
           </button>
         )}
@@ -316,6 +385,7 @@ export default function ExplorePage({ initial, authenticated }) {
       >
         {["all", ...TOPICS].map((category) => (
           <button
+            type="button"
             key={category}
             aria-pressed={filters.category === category}
             onClick={() => setFilters((current) => ({ ...current, category }))}
@@ -351,72 +421,72 @@ export default function ExplorePage({ initial, authenticated }) {
                 : "A little bit of everything."}
           </h2>
         </div>
-        <label className="explore-sort">
-          <span>Sort by</span>
-          <select
-            value={filters.sort}
-            onChange={(event) =>
-              setFilters((current) => ({
-                ...current,
-                sort: event.target.value,
-              }))
-            }
-          >
-            <option value="latest">Latest</option>
-            <option value="price-asc">Price: Low to high</option>
-            <option value="price-desc">Price: High to low</option>
-          </select>
-          <ChevronDown size={14} aria-hidden="true" />
-        </label>
       </div>
-      <div className="explore-feed" aria-busy={loading}>
+      <div className="explore-feed" aria-busy={initialLoading || loadingMore}>
         <div className="sr-only" role="status" aria-live="polite">
-          {loading ? "Loading posts" : `${posts.length} posts shown`}
+          {initialLoading || loadingMore
+            ? "Loading posts"
+            : `${current.posts.length} posts shown`}
         </div>
-        {posts.length > 0 && (
-          <Grid imageOnly={filters.type === "image"}>
-            {posts.map((post) => (
-              <PostCard key={post.id} post={post} />
-            ))}
-          </Grid>
-        )}
-        {!loading && !error && posts.length === 0 && (
-          <div className="explore-empty">
-            <h3>No posts found.</h3>
-            <p>Try a different search or explore another topic.</p>
-            <button className="button outline" onClick={reset}>
-              Clear filters
-            </button>
-          </div>
-        )}
-        {loading && <Skeleton type={filters.type} />}
-        {error && (
-          <div className="explore-error" role="alert">
-            {error}{" "}
-            <button
-              onClick={() => {
-                if (errorPhase === "more") {
-                  loadMore(true);
-                } else {
-                  setError("");
-                  setRetryKey((key) => key + 1);
+        <>
+          {!initialLoading && current.posts.length > 0 && (
+            <Grid imageOnly={filters.type === "image"}>
+              {current.posts.map((post) => (
+                <PostCard key={post.id} post={post} />
+              ))}
+            </Grid>
+          )}
+          {initialLoading && <Skeleton type={filters.type} />}
+          {!initialLoading && !error && current.posts.length === 0 && (
+            <div className="explore-empty">
+              <h3>{emptyTitle}</h3>
+              <p>Try a different search or explore another topic.</p>
+              <button className="button outline" onClick={reset}>
+                Clear filters
+              </button>
+            </div>
+          )}
+          {loadingMore && <Skeleton type={filters.type} />}
+          {error && !initialLoading && (
+            <div className="explore-error" role="alert">
+              {error}{" "}
+              <button
+                type="button"
+                onClick={() =>
+                  errorPhase === "more"
+                    ? loadMore(true)
+                    : setRefresh((value) => value + 1)
                 }
-              }}
-            >
-              Try again
-            </button>
-          </div>
-        )}
-        {authenticated ? (
-          <>
-            {feed.hasMore && <div className="feed-sentinel" ref={sentinel} />}
-            {!loading && !error && !feed.hasMore && posts.length > 0 && (
+              >
+                Try again
+              </button>
+            </div>
+          )}
+          {!initialLoading && current.nextPage && !error && (
+            <div className="explore-end" ref={sentinel}>
+              <button
+                className="button outline"
+                disabled={loadingMore}
+                onClick={() => loadMore()}
+              >
+                Load more
+              </button>
+            </div>
+          )}
+          {!initialLoading &&
+            !error &&
+            !current.nextPage &&
+            current.loginRequired && (
+              <GuestFeedOverlay type={filters.type} returnTo={returnTo} />
+            )}
+          {!initialLoading &&
+            !error &&
+            !current.nextPage &&
+            !current.loginRequired &&
+            current.posts.length > 0 && (
               <p className="explore-end">You&apos;re all caught up.</p>
             )}
-          </>
-        ) : (
-          <GuestFeedOverlay type={filters.type} returnTo={returnTo} />
-        )}
+        </>
       </div>
     </main>
   );
