@@ -1,4 +1,5 @@
 "use client";
+import DismissibleAlert from "@/components/ui/DismissibleAlert";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Search,
@@ -448,7 +449,7 @@ export default function ExplorePage() {
           )}
           {loadingMore && <Skeleton type={filters.type} />}
           {error && !initialLoading && (
-            <div className="explore-error" role="alert">
+            <DismissibleAlert key={error}>
               {error}{" "}
               <button
                 type="button"
@@ -460,7 +461,7 @@ export default function ExplorePage() {
               >
                 Try again
               </button>
-            </div>
+            </DismissibleAlert>
           )}
           {!initialLoading && current.nextPage && !error && (
             <div className="explore-end" ref={sentinel}>

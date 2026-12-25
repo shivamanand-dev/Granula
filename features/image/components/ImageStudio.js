@@ -1,4 +1,5 @@
 "use client";
+import DismissibleAlert from "@/components/ui/DismissibleAlert";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -77,12 +78,12 @@ export default function ImageStudio() {
           Loading images...
         </p>
       ) : error ? (
-        <p className="image-studio-error" role="alert">
+        <DismissibleAlert key={error}>
           {error}{" "}
           <button onClick={() => setRetry((value) => value + 1)}>
             Try again
           </button>
-        </p>
+        </DismissibleAlert>
       ) : !data ? (
         <p className="image-studio-loading" role="status">
           Loading images...

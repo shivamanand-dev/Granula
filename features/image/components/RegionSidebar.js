@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
+import FloatingNotice from "@/components/ui/FloatingNotice";
+import DismissibleNotice from "./DismissibleNotice";
 import {
   LockKeyhole,
   Scan,
   Sparkles,
   Trash2,
-  TriangleAlert,
 } from "lucide-react";
 import {
   formatPricePaise,
@@ -99,9 +100,7 @@ function Inspector({
         />
       </label>
       {error && (
-        <p className="image-field-error" role="alert">
-          {error}
-        </p>
+        <FloatingNotice onDismiss={() => setError("")}>{error}</FloatingNotice>
       )}
       <button className="image-action" type="submit" disabled={regionDisabled}>
         Apply changes
@@ -173,12 +172,11 @@ export default function RegionSidebar({
               />
             </label>
             {!metadata.title.trim() && (
-              <p className="image-warning">
-                <TriangleAlert size={15} aria-hidden="true" />
+              <DismissibleNotice>
                 {uploadRequired
                   ? "Add a title before uploading your draft."
                   : "Add a title before saving your changes."}
-              </p>
+              </DismissibleNotice>
             )}
             <label>
               Description{" "}
@@ -200,23 +198,15 @@ export default function RegionSidebar({
                 placeholder="photography"
                 pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
                 aria-invalid={!!invalidCategory}
-                aria-describedby={
-                  invalidCategory ? "image-category-warning" : undefined
-                }
                 onChange={(event) =>
                   setMetadata({ ...metadata, category: event.target.value })
                 }
               />
             </label>
             {invalidCategory && (
-              <p
-                id="image-category-warning"
-                className="image-warning"
-                role="status"
-              >
-                <TriangleAlert size={15} aria-hidden="true" />
+              <DismissibleNotice>
                 Use lowercase words separated by hyphens.
-              </p>
+              </DismissibleNotice>
             )}
             <p>Metadata will be public when published. Title is required.</p>
             {saveMetadata && (

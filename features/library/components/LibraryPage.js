@@ -1,4 +1,5 @@
 "use client";
+import DismissibleAlert from "@/components/ui/DismissibleAlert";
 
 import {
   useEffect,
@@ -360,7 +361,7 @@ function Collection({ userId }) {
         {loading ? (
           <Skeleton />
         ) : state.error ? (
-          <div className="library-error" role="alert">
+          <DismissibleAlert key={state.error}>
             {state.error}{" "}
             <button
               type="button"
@@ -371,7 +372,7 @@ function Collection({ userId }) {
             >
               Try again
             </button>
-          </div>
+          </DismissibleAlert>
         ) : filtered.length ? (
           <>
             <div className="library-masonry">
@@ -482,12 +483,12 @@ export default function LibraryPage() {
           </Link>
         </div>
       ) : (
-        <div className="library-error" role="alert">
+        <DismissibleAlert>
           Unable to restore your session.{" "}
           <button onClick={() => refreshUser().catch(() => {})}>
             Try again
           </button>
-        </div>
+        </DismissibleAlert>
       )}
     </main>
   );

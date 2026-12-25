@@ -1,4 +1,5 @@
 "use client";
+import DismissibleAlert from "@/components/ui/DismissibleAlert";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
@@ -70,10 +71,10 @@ function History({ userId }) {
           </select>
         </label>
         {error ? (
-          <p role="alert">
+          <DismissibleAlert key={error}>
             {error}{" "}
             <button onClick={() => setRetry((v) => v + 1)}>Retry</button>
-          </p>
+          </DismissibleAlert>
         ) : !data ? (
           <p role="status">Loading transactions...</p>
         ) : !data.results.length ? (

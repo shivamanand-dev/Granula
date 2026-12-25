@@ -1,4 +1,5 @@
 "use client";
+import DismissibleAlert from "@/components/ui/DismissibleAlert";
 
 import { useEffect, useState } from "react";
 import {
@@ -143,9 +144,9 @@ export default function AIRecommendationsPanel({
             </button>
           )}
           {error && (
-            <p className="image-field-error" role="alert">
+            <DismissibleAlert key={error}>
               {error}
-            </p>
+            </DismissibleAlert>
           )}
           {analysis && (
             <p role="status">
@@ -213,7 +214,7 @@ export default function AIRecommendationsPanel({
                       }
                     />
                   </label>
-                  {inputError && <p role="alert">{inputError}</p>}
+                  {inputError && <DismissibleAlert key={inputError}>{inputError}</DismissibleAlert>}
                   <button type="button" onClick={() => apply(item)}>
                     Apply adjustment
                   </button>

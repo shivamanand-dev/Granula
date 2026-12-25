@@ -1,6 +1,6 @@
 "use client";
 import { useLayoutEffect, useState } from "react";
-import { Info, X } from "lucide-react";
+import FloatingNotice from "@/components/ui/FloatingNotice";
 
 export default function DismissibleNotice({
   children,
@@ -12,22 +12,14 @@ export default function DismissibleNotice({
   useLayoutEffect(() => () => setDismissed(false), []);
   if (dismissed || hidden) return null;
   return (
-    <div
-      className="image-preview-note image-upload-instruction image-dismissible-notice"
-      role="status"
+    <FloatingNotice
+      tone="warning"
+      onDismiss={() => {
+        setDismissed(true);
+        onDismiss?.();
+      }}
     >
-      <Info size={17} aria-hidden="true" />
-      <span>{children}</span>
-      <button
-        type="button"
-        aria-label="Dismiss information"
-        onClick={() => {
-          setDismissed(true);
-          onDismiss?.();
-        }}
-      >
-        <X size={16} aria-hidden="true" />
-      </button>
-    </div>
+      {children}
+    </FloatingNotice>
   );
 }

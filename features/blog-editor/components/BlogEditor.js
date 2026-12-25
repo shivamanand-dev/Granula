@@ -29,8 +29,6 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Trash2,
-  Info,
-  X,
   Eye,
   Save,
   ArrowUpRight,
@@ -70,6 +68,7 @@ import {
 import { getCurrentUser } from "@/lib/api/auth";
 import { useAuth } from "@/hooks/useAuth";
 import BlogPreview from "./BlogPreview";
+import FloatingNotice from "@/components/ui/FloatingNotice";
 import {
   fingerprintBlog,
   readBlogRecovery,
@@ -112,6 +111,8 @@ function EditorControls({ owner, blockIds }) {
   const [limits, setLimits] = useState(null);
   const [error, setError] = useState("");
   const [showPublicNotice, setShowPublicNotice] = useState(true);
+  const [showRecoveryNotice, setShowRecoveryNotice] = useState(true);
+  const [showRecoveryError, setShowRecoveryError] = useState(true);
   const [stats, setStats] = useState({ words: 0, characters: 0 });
   const sectionsRef = useRef(owner?.sections || []);
   const confirmedDocument = useRef(owner?.document || null);
@@ -1261,9 +1262,7 @@ function EditorControls({ owner, blockIds }) {
         {selectionStatus}
       </span>
       {showPublicNotice && (
-        <div className="blog-public-notice" role="status">
-          <Info size={17} aria-hidden="true" />
-          <span>
+        <FloatingNotice tone="warning" onDismiss={() => setShowPublicNotice(false)}>
             {!owner
               ? recovery && !recovery.contentId
                 ? "Restore your previous draft details and text to retry safely, or check Studio."
@@ -1271,28 +1270,16 @@ function EditorControls({ owner, blockIds }) {
               : ownerFrozen
                 ? "This blog's text and details are locked after its first publication."
                 : "Your title, description and category will be public when published."}
-          </span>
-          <button
-            type="button"
-            aria-label="Dismiss publication information"
-            onClick={() => setShowPublicNotice(false)}
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
-        </div>
+        </FloatingNotice>
       )}
-      {!owner && recoveryError && (
-        <div role="alert" className="blog-recovery-notice">
-          <Info size={17} aria-hidden="true" />
-          <span>
+      {!owner && recoveryError && showRecoveryError && (
+        <FloatingNotice onDismiss={() => setShowRecoveryError(false)}>
             {recoveryError} Draft creation is unavailable until recovery storage
             is accessible.
-          </span>
-        </div>
+        </FloatingNotice>
       )}
-      {!owner && recovery && (
-        <div className="blog-recovery-notice" role="status">
-          <Info size={17} aria-hidden="true" />
+      {!owner && recovery && showRecoveryNotice && (
+        <FloatingNotice tone="warning" onDismiss={() => setShowRecoveryNotice(false)}>
           <span>
             A previous draft creation may have succeeded.{" "}
             {recovery.contentId ? (
@@ -1328,7 +1315,7 @@ function EditorControls({ owner, blockIds }) {
           >
             Discard recovery record
           </button>
-        </div>
+        </FloatingNotice>
       )}
       <main className="blog-layout">
         <div className="blog-writing">
@@ -1373,7 +1360,8 @@ function EditorControls({ owner, blockIds }) {
             onClick={(event) => {
               const id = event.target.closest?.("[data-blog-section]")?.dataset
                 .blogSection;
-              if (sections.some((item) => item.id === id)) chooseSection(id, false, true);
+              if (sections.some((item) => item.id === id))
+                chooseSection(id, false, true);
             }}
           >
             <RichTextPlugin
@@ -1527,9 +1515,7 @@ function EditorControls({ owner, blockIds }) {
         </span>
       </footer>
       {error && !dialog && (
-        <p className="blog-notice" role="alert">
-          {error}
-        </p>
+        <FloatingNotice onDismiss={() => setError("")}>{error}</FloatingNotice>
       )}
       {dialog && (
         <dialog
@@ -1579,9 +1565,9 @@ function EditorControls({ owner, blockIds }) {
               </label>
             )}
             {error && (
-              <p role="alert" className="blog-dialog-error">
+              <FloatingNotice onDismiss={() => setError("")}>
                 {error}
-              </p>
+              </FloatingNotice>
             )}
             <div className="blog-dialog-actions">
               <button

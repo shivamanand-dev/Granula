@@ -33,6 +33,7 @@ import { editorCapabilities } from "../utils/editorCapabilities";
 import ConsumerPreview from "./ConsumerPreview";
 import LifecycleDialog from "./LifecycleDialog";
 import DismissibleNotice from "./DismissibleNotice";
+import FloatingNotice from "@/components/ui/FloatingNotice";
 import {
   clearUploadRecovery,
   readUploadRecovery,
@@ -1408,7 +1409,7 @@ export default function ServerImageEditor({ user, contentId }) {
         />
       )}
       {error && (
-        <div className="image-error" role="alert">
+        <FloatingNotice onDismiss={() => setError("")}>
           {error}{" "}
           <button
             type="button"
@@ -1427,7 +1428,7 @@ export default function ServerImageEditor({ user, contentId }) {
           >
             Reload server draft
           </button>
-        </div>
+        </FloatingNotice>
       )}
       {notice && (
         <DismissibleNotice key={notice} onDismiss={() => setNotice("")}>

@@ -1493,3 +1493,46 @@ footer {
     animation: none !important;
   }
 }
+.floating-notice {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: min(390px, calc(100vw - 32px));
+  max-height: min(50dvh, 360px);
+  overflow: auto;
+  padding: 14px 14px 14px 16px;
+  border: 1px solid var(--border-error);
+  border-radius: 12px;
+  background: var(--surface-error);
+  color: var(--text-error);
+  box-shadow: 0 12px 36px var(--shadow-hero-photo);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.floating-notice--warning {
+  border-color: var(--border-warning);
+  background: var(--surface-warning);
+  color: var(--text-warning);
+}
+body:has(.floating-notice--error) .floating-notice--warning { top: 110px; }
+.floating-notice-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.floating-notice-close {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.floating-notice-close:hover { background: var(--background-surface); }
+.floating-notice-close:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.floating-notice-content > button { display: block; margin-top: 8px; }
