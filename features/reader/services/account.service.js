@@ -1,6 +1,7 @@
 import { apiRequest } from "../../../lib/api/client.js";
 import { ApiError } from "../../../lib/api/errors.js";
 import { UUID } from "./content.service.js";
+import { utcToday } from "../../dashboard/utils/analytics.js";
 
 function invalid() {
   throw new ApiError("The server returned invalid account data.", {
@@ -39,6 +40,7 @@ export function dateRangeValid(from, to) {
     new Date(start).toISOString().slice(0, 10) === from &&
     new Date(end).toISOString().slice(0, 10) === to &&
     end >= start &&
+    to <= utcToday() &&
     end - start < 90 * 86400000
   );
 }
@@ -49,10 +51,19 @@ export async function getDashboard({ context, signal, from = "", to = "" }) {
   const data = await request(`/creator/dashboard${query}`, { context, signal });
   if (
     !metrics(data?.lifetime) ||
+    !["test", "mock"].includes(data.mode) ||
+    !data.trend_from ||
+    !data.trend_to ||
+    !dateRangeValid(data.trend_from, data.trend_to) ||
     !Array.isArray(data.daily) ||
+    data.daily.length > 90 ||
+    new Set(data.daily.map((item) => item?.date)).size !== data.daily.length ||
     !data.daily.every(
       (item) =>
-        typeof item.date === "string" &&
+        typeof item?.date === "string" &&
+        item.date >= data.trend_from &&
+        item.date <= data.trend_to &&
+        dateRangeValid(item.date, item.date) &&
         [item.views, item.paid_unlocks, item.earnings_minor].every(
           (n) => Number.isSafeInteger(n) && n >= 0,
         ),
@@ -84,15 +95,29 @@ export async function getPerformance({
   });
   if (
     data?.page !== page ||
+    !Number.isSafeInteger(data.count) ||
+    data.count < 0 ||
     !Array.isArray(data.results) ||
-    !(data.next_page === null || Number.isSafeInteger(data.next_page)) ||
+    !(
+      data.previous_page === null ||
+      (Number.isSafeInteger(data.previous_page) &&
+        data.previous_page > 0 &&
+        data.previous_page < page)
+    ) ||
+    !(
+      data.next_page === null ||
+      (Number.isSafeInteger(data.next_page) && data.next_page > page)
+    ) ||
     !data.results.every(
       (item) =>
         UUID.test(item.content_id || "") &&
         typeof item.title === "string" &&
         ["blog", "image"].includes(item.type) &&
+        ["draft", "published", "unpublished"].includes(item.status) &&
+        ["test", "mock"].includes(item.mode) &&
         metrics(item.metrics),
-    )
+    ) ||
+    new Set(data.results.map((item) => item.mode)).size > 1
   )
     invalid();
   return data;
@@ -105,13 +130,21 @@ export async function getPerformanceDetail(contentId, { context, signal }) {
   });
   if (
     data?.content_id !== contentId ||
+    typeof data.title !== "string" ||
     !metrics(data.metrics) ||
+    !["blog", "image"].includes(data.type) ||
+    !["draft", "published", "unpublished"].includes(data.status) ||
+    !["test", "mock"].includes(data.mode) ||
     !Array.isArray(data.sections) ||
     !data.sections.every(
       (s) =>
         UUID.test(s.section_id || "") &&
         ["text", "image_region"].includes(s.kind) &&
         s.currency === "INR" &&
+        s.mode === data.mode &&
+        (s.current_price_minor === null ||
+          (Number.isSafeInteger(s.current_price_minor) &&
+            s.current_price_minor > 0)) &&
         [s.earnings_minor, s.paid_unlocks].every(
           (n) => Number.isSafeInteger(n) && n >= 0,
         ),

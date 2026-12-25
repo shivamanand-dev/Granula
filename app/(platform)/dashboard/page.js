@@ -1,5 +1,4 @@
-import Dashboard from "@/features/reader/components/Dashboard";
-import "@/features/reader/reader.css";
+import Dashboard from "@/features/dashboard/components/Dashboard";
 export default function Page() {
-  return <Dashboard />;
+  return <Dashboard section="overview" />;
 }
