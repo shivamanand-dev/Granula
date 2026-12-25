@@ -1115,8 +1115,8 @@ export default function ServerImageEditor({ user, contentId }) {
       </div>
       {content?.first_published_at && (
         <DismissibleNotice hidden={!!preview}>
-            Region selections and image details are locked after first
-            publication. You can still update their prices.
+          Region selections and image details are locked after first
+          publication. You can still update their prices.
         </DismissibleNotice>
       )}
       {conflict && !preview && (
@@ -1430,7 +1430,9 @@ export default function ServerImageEditor({ user, contentId }) {
         </div>
       )}
       {notice && (
-        <DismissibleNotice key={notice} onDismiss={() => setNotice("")}>{notice}</DismissibleNotice>
+        <DismissibleNotice key={notice} onDismiss={() => setNotice("")}>
+          {notice}
+        </DismissibleNotice>
       )}
       <footer className="image-status">
         <span>

@@ -635,7 +635,7 @@
   border: 0;
   border-radius: 9px;
   background: var(--button-primary-background);
-  color: var(--text-inverse);
+  color: var(--button-primary-text);
   font-size: 12px;
   font-weight: 650;
 }
@@ -753,9 +753,26 @@
   align-items: center;
   border-bottom: 1px solid var(--border-warning);
 }
-.image-dismissible-notice > span { flex: 1; min-width: 0; }
-.image-dismissible-notice > button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; margin-left: auto; border: 0; border-radius: 8px; background: var(--transparent); color: inherit; }
-.image-dismissible-notice > button:hover { background: var(--background-surface); }
+.image-dismissible-notice > span {
+  flex: 1;
+  min-width: 0;
+}
+.image-dismissible-notice > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 8px;
+  background: var(--transparent);
+  color: inherit;
+}
+.image-dismissible-notice > button:hover {
+  background: var(--background-surface);
+}
 .image-upload-instruction svg,
 .image-warning svg {
   flex-shrink: 0;

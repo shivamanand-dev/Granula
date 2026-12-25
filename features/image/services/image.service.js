@@ -268,8 +268,18 @@ export async function getSafePreviewImage(
 
 /** Only the documented, revision-pinned owner-safe URL may be used in Studio. */
 export function studioPreviewRevision(item) {
-  if (!item || item.type !== "image" || !UUID.test(item.id || "") || !Number.isSafeInteger(item.revision) || item.revision < 1) return null;
-  return item.preview_url === `/api/v1/studio/contents/${item.id}/preview-image/?revision=${item.revision}` ? item.revision : null;
+  if (
+    !item ||
+    item.type !== "image" ||
+    !UUID.test(item.id || "") ||
+    !Number.isSafeInteger(item.revision) ||
+    item.revision < 1
+  )
+    return null;
+  return item.preview_url ===
+    `/api/v1/studio/contents/${item.id}/preview-image/?revision=${item.revision}`
+    ? item.revision
+    : null;
 }
 
 export function publishImage(contentId, options) {

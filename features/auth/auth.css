@@ -181,7 +181,7 @@
 .auth-spinner {
   width: 15px;
   height: 15px;
-  border: 2px solid var(--text-inverse);
+  border: 2px solid var(--button-primary-text);
   border-right-color: var(--transparent);
   border-radius: 50%;
   animation: auth-spin 0.7s linear infinite;

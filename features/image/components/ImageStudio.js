@@ -1,12 +1,32 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { getCurrentUser } from "@/lib/api/auth";
 import { listOwnedImages } from "../services/image.service";
 import StudioImageCard from "./StudioImageCard";
+import { groupStudioCards } from "../utils/studioLayout";
+
+function subscribeToLayout(onChange) {
+  const phone = window.matchMedia("(max-width: 650px)");
+  const tablet = window.matchMedia("(max-width: 900px)");
+  phone.addEventListener("change", onChange);
+  tablet.addEventListener("change", onChange);
+  return () => {
+    phone.removeEventListener("change", onChange);
+    tablet.removeEventListener("change", onChange);
+  };
+}
+function columnCount() {
+  if (window.matchMedia("(max-width: 650px)").matches) return 1;
+  if (window.matchMedia("(max-width: 900px)").matches) return 2;
+  return 3;
+}
+function serverColumnCount() {
+  return 3;
+}
 
 export default function ImageStudio() {
   const { user, status } = useAuth();
@@ -15,6 +35,11 @@ export default function ImageStudio() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const columns = useSyncExternalStore(
+    subscribeToLayout,
+    columnCount,
+    serverColumnCount,
+  );
   useEffect(() => {
     if (status === "guest") router.replace("/login");
   }, [status, router]);
@@ -74,8 +99,16 @@ export default function ImageStudio() {
         <p>No images yet.</p>
       ) : (
         <div className="image-studio-list">
-          {data.results.map((item) => (
-            <StudioImageCard key={item.id} item={item} context={data.context} />
+          {groupStudioCards(data.results, columns).map((items, index) => (
+            <div className="image-studio-column" key={index}>
+              {items.map((item) => (
+                <StudioImageCard
+                  key={item.id}
+                  item={item}
+                  context={data.context}
+                />
+              ))}
+            </div>
           ))}
         </div>
       )}

@@ -643,8 +643,8 @@ export default function ImageEditor() {
       </fieldset>
       {source && !preview && (
         <DismissibleNotice>
-            <strong>One more step:</strong> Add a title and upload your draft to
-            select and price regions.
+          <strong>One more step:</strong> Add a title and upload your draft to
+          select and price regions.
         </DismissibleNotice>
       )}
       {(recovery || recoveryError) && (

@@ -12,9 +12,10 @@
   --text-desktop-nav: var(--color-neutral-5e5e68);
   --brand-primary: var(--color-violet-7c3aed);
   --transparent: var(--color-transparent);
-  --button-primary-background: var(--color-neutral-1b1a22);
+  --button-primary-background: var(--gradient-creator-surface);
+  --button-primary-text: var(--text-primary);
   --text-inverse: var(--color-white);
-  --button-primary-background-hover: var(--color-neutral-393443);
+  --button-primary-background-hover: var(--gradient-closing-surface);
   --border-button: var(--color-neutral-d8d6dd);
   --background-surface: var(--color-white);
   --text-eyebrow: var(--color-violet-746490);

@@ -46,11 +46,31 @@ const options = {
 };
 
 test("Studio accepts only the documented revision-pinned safe preview URL", () => {
-  const item = { id: content.id, type: "image", revision: content.revision, preview_url: preview.image.preview_url };
+  const item = {
+    id: content.id,
+    type: "image",
+    revision: content.revision,
+    preview_url: preview.image.preview_url,
+  };
   assert.equal(studioPreviewRevision(item), content.revision);
-  assert.equal(studioPreviewRevision({ ...item, preview_url: `/api/v1/studio/contents/${content.id}/original-image/` }), null);
-  assert.equal(studioPreviewRevision({ ...item, preview_url: "https://example.test/image.png" }), null);
-  assert.equal(studioPreviewRevision({ ...item, revision: content.revision + 1 }), null);
+  assert.equal(
+    studioPreviewRevision({
+      ...item,
+      preview_url: `/api/v1/studio/contents/${content.id}/original-image/`,
+    }),
+    null,
+  );
+  assert.equal(
+    studioPreviewRevision({
+      ...item,
+      preview_url: "https://example.test/image.png",
+    }),
+    null,
+  );
+  assert.equal(
+    studioPreviewRevision({ ...item, revision: content.revision + 1 }),
+    null,
+  );
   assert.equal(studioPreviewRevision({ ...item, preview_url: null }), null);
 });
 

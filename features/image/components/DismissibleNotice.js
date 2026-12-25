@@ -23,4 +23,11 @@ export default function DismissibleNotice({
         aria-label="Dismiss information"
         onClick={() => {
           setDismissed(true);
-          onDismiss?.(
+          onDismiss?.();
+        }}
+      >
+        <X size={16} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
