@@ -21,6 +21,8 @@ function Inspector({
   update,
   serverMode = false,
   geometryEditable = true,
+  onPendingChange,
+  regionDisabled = false,
 }) {
   const rect = region.selection.rect;
   const [values, setValues] = useState({
@@ -58,6 +60,7 @@ function Inspector({
           : {}),
         price_minor: price,
       });
+      onPendingChange?.(false);
       setError("");
     } catch (problem) {
       setError(problem.message);
@@ -72,11 +75,12 @@ function Inspector({
             {field}
             <input
               value={values[field]}
-              disabled={!geometryEditable}
+              disabled={regionDisabled || !geometryEditable}
               inputMode="numeric"
-              onChange={(event) =>
-                setValues({ ...values, [field]: event.target.value })
-              }
+              onChange={(event) => {
+                onPendingChange?.(true);
+                setValues({ ...values, [field]: event.target.value });
+              }}
             />
           </label>
         ))}
@@ -85,11 +89,13 @@ function Inspector({
         Price (INR)
         <input
           value={values.price}
+          disabled={regionDisabled}
           inputMode="decimal"
           placeholder="Unpriced"
-          onChange={(event) =>
-            setValues({ ...values, price: event.target.value })
-          }
+          onChange={(event) => {
+            onPendingChange?.(true);
+            setValues({ ...values, price: event.target.value });
+          }}
         />
       </label>
       {error && (
@@ -97,7 +103,7 @@ function Inspector({
           {error}
         </p>
       )}
-      <button className="image-action" type="submit">
+      <button className="image-action" type="submit" disabled={regionDisabled}>
         Apply changes
       </button>
     </form>
@@ -118,6 +124,9 @@ export default function RegionSidebar({
   saveMetadata,
   busy = false,
   uploadRequired = false,
+  aiContent,
+  onPendingChange,
+  regionDisabled = false,
 }) {
   const region = regions.find((item) => item.localId === selected);
   const total = regions.reduce((sum, item) => sum + (item.price_minor || 0), 0);
@@ -139,11 +148,13 @@ export default function RegionSidebar({
         </div>
       </div>
       {ai ? (
-        <div className="image-empty image-empty-ai">
-          <Sparkles size={20} aria-hidden="true" />
-          <p>AI recommendations are currently unavailable.</p>
-          <p>You can continue selecting and pricing regions manually.</p>
-        </div>
+        aiContent || (
+          <div className="image-empty image-empty-ai">
+            <Sparkles size={20} aria-hidden="true" />
+            <p>AI recommendations are currently unavailable.</p>
+            <p>You can continue selecting and pricing regions manually.</p>
+          </div>
+        )
       ) : (
         <>
           <div className="image-metadata">
@@ -270,6 +281,8 @@ export default function RegionSidebar({
               update={update}
               serverMode={serverMode}
               geometryEditable={geometryEditable}
+              onPendingChange={onPendingChange}
+              regionDisabled={regionDisabled}
             />
           )}
           <div className="image-summary">

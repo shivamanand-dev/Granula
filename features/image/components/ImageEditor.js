@@ -20,6 +20,7 @@ import {
 import ImageCanvas from "./ImageCanvas";
 import BlurTools from "./BlurTools";
 import RegionSidebar from "./RegionSidebar";
+import DismissibleNotice from "./DismissibleNotice";
 import { initialHistory, regionHistory } from "../state/regions";
 import { validateFile } from "../state/validateFile";
 import { makeMaskedPreview } from "../utils/maskedPreview";
@@ -27,6 +28,12 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { getCurrentUser } from "@/lib/api/auth";
 import { getOwnedImage, uploadImage } from "../services/image.service";
+import {
+  clearUploadRecovery,
+  fingerprintUpload,
+  readUploadRecovery,
+  saveUploadRecovery,
+} from "../services/uploadRecovery";
 
 function Tool({ label, icon: Icon, active, disabled, onClick }) {
   return (
@@ -66,13 +73,46 @@ export default function ImageEditor() {
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uncertain, setUncertain] = useState(false);
+  const [recovery, setRecovery] = useState(null);
+  const [recoveryLoaded, setRecoveryLoaded] = useState(false);
+  const [recoveryError, setRecoveryError] = useState("");
+  const [storageWarning, setStorageWarning] = useState("");
   const input = useRef(null);
   const serial = useRef(0);
   const attempt = useRef(0);
   const previewAttempt = useRef(0);
   const uploadIntent = useRef(null);
   const uploadInFlight = useRef(false);
+  const uploadAbort = useRef(null);
   const regions = history.present;
+
+  useEffect(() => {
+    let current = true;
+    queueMicrotask(() => {
+      if (!current || !user?.id) return;
+      try {
+        setRecovery(readUploadRecovery(window.localStorage, user.id));
+        setRecoveryError("");
+      } catch (problem) {
+        if (
+          problem.name === "SecurityError" ||
+          problem.name === "QuotaExceededError"
+        )
+          setStorageWarning(
+            "Browser storage is unavailable; upload recovery will only work while this page stays open.",
+          );
+        else
+          setRecoveryError(
+            problem.message || "Upload recovery storage is unavailable.",
+          );
+      } finally {
+        setRecoveryLoaded(true);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [user?.id]);
 
   useEffect(
     () => () => {
@@ -91,6 +131,7 @@ export default function ImageEditor() {
     () => () => {
       attempt.current += 1;
       previewAttempt.current += 1;
+      uploadAbort.current?.abort();
     },
     [],
   );
@@ -186,7 +227,23 @@ export default function ImageEditor() {
     }
   }
   async function upload() {
-    if (!source || uploadInFlight.current) return;
+    if (!source || !recoveryLoaded || uploadInFlight.current) return;
+    if (recoveryError) {
+      setError(
+        "Resolve the upload recovery warning before starting another upload.",
+      );
+      return;
+    }
+    if (recovery?.contentId) {
+      setError("Reopen the confirmed draft before starting another upload.");
+      return;
+    }
+    if (recovery && Date.now() - recovery.createdAt >= 24 * 60 * 60 * 1000) {
+      setError(
+        "The recovery key may have expired. Check Studio before deciding whether to discard the recovery record.",
+      );
+      return;
+    }
     const title = metadata.title.trim();
     const description = metadata.description.trim();
     const category = metadata.category.trim();
@@ -228,48 +285,136 @@ export default function ImageEditor() {
       title,
       description,
       category,
-      key: crypto.randomUUID(),
+      key: recovery?.key || crypto.randomUUID(),
     };
     uploadIntent.current = intent;
     uploadInFlight.current = true;
     setUploading(true);
     setError("");
     let confirmedUpload = false;
+    let requestStarted = false;
+    const currentAttempt = attempt.current;
+    const abort = new AbortController();
+    uploadAbort.current = abort;
+    const timeout = setTimeout(() => abort.abort(), 60000);
     try {
-      const session = await getCurrentUser();
+      const session = await getCurrentUser({ signal: abort.signal });
       if (session.user.id !== user?.id)
         throw new Error("Your account changed. Reload before uploading.");
+      const payloadHash = await fingerprintUpload(intent.file, intent);
+      if (abort.signal.aborted)
+        throw new DOMException(
+          "Upload preparation was cancelled.",
+          "AbortError",
+        );
+      if (recovery && recovery.payloadHash !== payloadHash) {
+        setError(
+          "This image or metadata does not match the uncertain upload. Reselect the original file and enter the same details.",
+        );
+        uploadIntent.current = null;
+        return;
+      }
+      if (currentAttempt !== attempt.current) return;
+      const record = {
+        key: intent.key,
+        payloadHash,
+        createdAt: recovery?.createdAt || Date.now(),
+        contentId: null,
+      };
+      try {
+        const stored = readUploadRecovery(window.localStorage, user.id);
+        if (
+          stored &&
+          (stored.key !== record.key ||
+            stored.payloadHash !== record.payloadHash)
+        ) {
+          setRecovery(stored);
+          uploadIntent.current = null;
+          setError(
+            "Another upload recovery record exists. Review it before starting this upload.",
+          );
+          return;
+        }
+        saveUploadRecovery(window.localStorage, user.id, record);
+      } catch (problem) {
+        if (
+          problem.name === "SecurityError" ||
+          problem.name === "QuotaExceededError"
+        )
+          setStorageWarning(
+            "Browser storage is unavailable; upload recovery will only work while this page stays open.",
+          );
+        else {
+          setRecoveryError(
+            problem.message || "The upload recovery record is invalid.",
+          );
+          uploadIntent.current = null;
+          return;
+        }
+      }
+      setRecovery(record);
       const form = new FormData();
       form.append("title", intent.title);
       if (intent.description) form.append("description", intent.description);
       if (intent.category) form.append("category", intent.category);
       form.append("file", intent.file);
+      requestStarted = true;
       const result = await uploadImage({
         form,
         context: session.context,
         key: intent.key,
+        signal: abort.signal,
       });
       confirmedUpload = true;
-      await getOwnedImage(result.id, { context: session.context });
+      const confirmedRecord = { ...record, contentId: result.id };
+      try {
+        saveUploadRecovery(window.localStorage, user.id, confirmedRecord);
+      } catch {
+        setStorageWarning(
+          "Browser storage is unavailable; check Studio if you leave this page.",
+        );
+      }
+      if (currentAttempt !== attempt.current) return;
+      setRecovery(confirmedRecord);
+      await getOwnedImage(result.id, {
+        context: session.context,
+        signal: abort.signal,
+      });
+      if (currentAttempt !== attempt.current) return;
       uploadIntent.current = null;
       setUncertain(false);
       router.replace(`/studio/image/${result.id}`);
     } catch (problem) {
+      if (currentAttempt !== attempt.current) return;
       const ambiguous =
         confirmedUpload ||
-        !problem.status ||
-        problem.status >= 500 ||
-        problem.code === "IDEMPOTENCY_IN_PROGRESS";
+        !!recovery ||
+        !!previous ||
+        (requestStarted &&
+          (!problem.status ||
+            problem.status >= 500 ||
+            problem.code === "IDEMPOTENCY_IN_PROGRESS" ||
+            problem.code === "IDEMPOTENCY_CONFLICT"));
       setUncertain(ambiguous);
-      if (!ambiguous) uploadIntent.current = null;
+      if (!ambiguous) {
+        uploadIntent.current = null;
+        try {
+          clearUploadRecovery(window.localStorage, user.id);
+        } catch {
+          /* Keep the editor usable if browser storage fails. */
+        }
+        setRecovery(null);
+      }
       setError(
         ambiguous
           ? "The upload outcome is uncertain. Retry the same image and details; the original idempotency key will be reused."
           : problem.message,
       );
     } finally {
+      clearTimeout(timeout);
+      if (uploadAbort.current === abort) uploadAbort.current = null;
       uploadInFlight.current = false;
-      setUploading(false);
+      if (currentAttempt === attempt.current) setUploading(false);
     }
   }
   function commit(kind, rect, id) {
@@ -364,7 +509,9 @@ export default function ImageEditor() {
           {source && (
             <button
               type="button"
-              disabled={uploading || preparingPreview || preview}
+              disabled={
+                uploading || preparingPreview || preview || !recoveryLoaded
+              }
               onClick={upload}
             >
               {uploading
@@ -376,6 +523,7 @@ export default function ImageEditor() {
           )}
           <button
             type="button"
+            className="image-header-button image-header-button--secondary"
             disabled
             title="Upload the draft before previewing monetized regions"
             onClick={togglePreview}
@@ -388,6 +536,7 @@ export default function ImageEditor() {
           </button>
           <button
             type="button"
+            className="image-header-button image-header-button--primary"
             disabled
             title="Backend publication will be connected later"
           >
@@ -493,15 +642,60 @@ export default function ImageEditor() {
         />
       </fieldset>
       {source && !preview && (
+        <DismissibleNotice>
+            <strong>One more step:</strong> Add a title and upload your draft to
+            select and price regions.
+        </DismissibleNotice>
+      )}
+      {(recovery || recoveryError) && (
         <div
           className="image-preview-note image-upload-instruction"
           role="status"
         >
           <Info size={17} aria-hidden="true" />
           <span>
-            <strong>One more step:</strong> Add a title and upload your draft to
-            select and price regions.
+            {recoveryError ||
+              (recovery.contentId
+                ? "A previous upload has a confirmed draft. Reopen it before starting another upload."
+                : "A previous upload may have succeeded. Reselect the same file and enter the same details to retry safely, or check Studio.")}
           </span>
+          {recovery?.contentId && (
+            <Link href={`/studio/image/${recovery.contentId}`}>
+              Reopen draft
+            </Link>
+          )}
+          <Link href="/studio">Check Studio</Link>
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Discard this recovery record? An earlier upload may already have created a draft, and a new upload could create a duplicate.",
+                )
+              ) {
+                try {
+                  clearUploadRecovery(window.localStorage, user.id);
+                  setRecovery(null);
+                  setRecoveryError("");
+                  setUncertain(false);
+                  uploadIntent.current = null;
+                } catch {
+                  setRecoveryError("Could not remove the recovery record.");
+                }
+              }
+            }}
+          >
+            Discard recovery
+          </button>
+        </div>
+      )}
+      {storageWarning && (
+        <div
+          className="image-preview-note image-upload-instruction"
+          role="status"
+        >
+          <Info size={17} aria-hidden="true" />
+          {storageWarning}
         </div>
       )}
       {preview && (

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { getCurrentUser } from "@/lib/api/auth";
 import { listOwnedImages } from "../services/image.service";
+import StudioImageCard from "./StudioImageCard";
 
 export default function ImageStudio() {
   const { user, status } = useAuth();
@@ -31,7 +32,7 @@ export default function ImageStudio() {
           signal: abort.signal,
         });
         if (!abort.signal.aborted) {
-          setData({ ...result, ownerId: user.id });
+          setData({ ...result, ownerId: user.id, context: session.context });
           setError("");
         }
       } catch (problem) {
@@ -74,18 +75,7 @@ export default function ImageStudio() {
       ) : (
         <div className="image-studio-list">
           {data.results.map((item) => (
-            <article key={item.id}>
-              <div>
-                <h2>{item.title}</h2>
-                <p>
-                  {item.status} · {item.section_count} regions · Updated{" "}
-                  {new Date(item.updated_at).toLocaleDateString("en-IN", {
-                    timeZone: "UTC",
-                  })}
-                </p>
-              </div>
-              <Link href={`/studio/image/${item.id}`}>Continue editing</Link>
-            </article>
+            <StudioImageCard key={item.id} item={item} context={data.context} />
           ))}
         </div>
       )}

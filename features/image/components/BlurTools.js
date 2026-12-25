@@ -8,6 +8,7 @@ export default function BlurTools({
   aiOpen,
   onAi,
   toolbarDisabled = false,
+  aiUnavailable = true,
 }) {
   return (
     <>
@@ -35,15 +36,20 @@ export default function BlurTools({
         title="AI Blur"
         description="Let AI suggest valuable parts of your image to hide, along with recommended prices."
         supportingText="You review and approve every suggestion."
-        note="AI recommendations are currently unavailable."
+        note={
+          aiUnavailable
+            ? "AI recommendations are currently unavailable."
+            : undefined
+        }
         icon={Sparkles}
-        disabledTrigger={toolbarDisabled}
+        disabledTrigger={toolbarDisabled || aiUnavailable}
       >
         {(tooltipProps) => (
           <button
             type="button"
             className="image-blur-tool image-ai"
             aria-pressed={aiOpen}
+            disabled={aiUnavailable}
             onClick={onAi}
             {...tooltipProps}
           >

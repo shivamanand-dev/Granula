@@ -9,6 +9,60 @@ import {
 } from "../geometry/rectangles";
 import { formatPricePaise } from "@/features/blog-editor/utils/price";
 
+function RecommendationOverlay({
+  item,
+  index,
+  selected,
+  adjusting,
+  transient,
+  position,
+  begin,
+  move,
+  finish,
+  onSelect,
+}) {
+  const candidate = {
+    localId: `ai-${item.id}`,
+    recommendationId: item.id,
+    selection: item.selection,
+  };
+  const rect =
+    transient?.localId === candidate.localId && transient.rect
+      ? transient.rect
+      : item.selection.rect;
+  return (
+    <button
+      type="button"
+      className={`image-recommendation ${selected ? "selected" : ""}`}
+      style={position(rect)}
+      aria-label={`Select AI recommendation ${index + 1}: ${item.description || "Suggested region"}`}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+        onSelect?.(item.id);
+        if (adjusting) begin(event, "move", candidate);
+      }}
+      onPointerMove={move}
+      onPointerUp={finish}
+      onClick={() => onSelect?.(item.id)}
+    >
+      <span>
+        AI {index + 1} · {formatPricePaise(item.suggested_price_minor)}
+      </span>
+      {adjusting &&
+        ["nw", "ne", "sw", "se"].map((corner) => (
+          <span
+            key={corner}
+            className={`image-resize ${corner}`}
+            aria-hidden="true"
+            onPointerDown={(event) => begin(event, corner, candidate)}
+            onPointerMove={move}
+            onPointerUp={finish}
+          />
+        ))}
+    </button>
+  );
+}
+
 function RegionOverlay({
   region,
   index,
@@ -66,6 +120,11 @@ export default function ImageCanvas({
   preview,
   commit,
   setError,
+  recommendations = [],
+  selectedRecommendation,
+  onRecommendationSelect,
+  adjustingRecommendation,
+  onRecommendationGeometryChange,
 }) {
   const image = useRef(null);
   const stage = useRef(null);
@@ -110,7 +169,9 @@ export default function ImageCanvas({
     event.stopPropagation();
     const frame = image.current?.getBoundingClientRect();
     if (!frame) return;
-    if (region) setSelected(region.localId);
+    if (region?.recommendationId)
+      onRecommendationSelect?.(region.recommendationId);
+    else if (region) setSelected(region.localId);
     gesture.current = {
       kind,
       start: { x: event.clientX, y: event.clientY },
@@ -199,9 +260,14 @@ export default function ImageCanvas({
         event.clientY - current.start.y,
       ) >= 3;
     if (current.kind !== "pan" && result?.rect && meaningful) {
-      if (result.valid)
-        commit(current.kind, result.rect, current.region?.localId);
-      else setError("Regions must stay inside the image and cannot overlap.");
+      if (result.valid) {
+        if (current.region?.recommendationId)
+          onRecommendationGeometryChange?.(
+            current.region.recommendationId,
+            result.rect,
+          );
+        else commit(current.kind, result.rect, current.region?.localId);
+      } else setError("Regions must stay inside the image and cannot overlap.");
     }
     setTransient(null);
   }
@@ -258,6 +324,22 @@ export default function ImageCanvas({
               finish={finish}
             />
           ))}
+          {!preview &&
+            recommendations.map((item, index) => (
+              <RecommendationOverlay
+                key={item.id}
+                item={item}
+                index={index}
+                selected={selectedRecommendation === item.id}
+                adjusting={adjustingRecommendation === item.id}
+                transient={transient}
+                position={position}
+                begin={begin}
+                move={move}
+                finish={finish}
+                onSelect={onRecommendationSelect}
+              />
+            ))}
           {transient?.rect && !transient.localId && (
             <div
               className={`image-region transient ${transient.valid ? "" : "invalid"}`}

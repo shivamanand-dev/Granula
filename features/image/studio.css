@@ -20,23 +20,34 @@
   font-size: 13px;
 }
 .image-studio-list {
-  display: grid;
-  gap: 12px;
+  column-count: 3;
+  column-gap: 20px;
 }
-.image-studio-list article {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 20px;
+.image-studio-card {
+  display: inline-block;
+  width: 100%;
+  margin: 0 0 20px;
+  overflow: hidden;
+  break-inside: avoid;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--background-surface);
+  vertical-align: top;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
-.image-studio-list h2 {
-  font-size: 16px;
+.image-studio-card:hover {
+  border-color: var(--brand-secondary);
+  box-shadow: 0 8px 24px var(--shadow-insight);
 }
-.image-studio-list a,
+.image-studio-card > a { display: block; color: inherit; }
+.image-studio-card-media { position: relative; overflow: hidden; background: var(--background-secondary); }
+.image-studio-card-media img { display: block; width: 100%; height: auto; }
+.image-studio-card-placeholder { display: flex; min-height: 180px; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: var(--text-secondary); font-size: 12px; background: var(--gradient-creator-surface); }
+.image-studio-card-status { position: absolute; top: 12px; left: 12px; padding: 5px 9px; border: 1px solid var(--locked-content-border); border-radius: 999px; background: var(--background-surface); color: var(--text-primary); font-size: 10px; font-weight: 650; text-transform: capitalize; }
+.image-studio-card-body { padding: 16px 18px 18px; }
+.image-studio-card-body h2 { margin: 0; color: var(--text-primary); font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.image-studio-card-body p { margin: 7px 0 12px; font-size: 12px; }
+.image-studio-card-body > span,
 .image-studio-pagination button {
   color: var(--brand-primary);
   font-size: 13px;
@@ -51,13 +62,16 @@
 .image-studio-pagination button:disabled {
   opacity: 0.5;
 }
+@media (max-width: 1000px) {
+  .image-studio-list { column-count: 2; }
+}
 @media (max-width: 650px) {
   .image-studio-heading {
     align-items: start;
     flex-direction: column;
   }
-  .image-studio-list article {
-    align-items: start;
-    flex-direction: column;
-  }
+  .image-studio-list { column-count: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .image-studio-card { transition: none; }
 }

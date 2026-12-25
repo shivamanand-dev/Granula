@@ -5,10 +5,10 @@
 /.pnp
 .pnp.*
 .yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
+.yarn/patches
+.yarn/plugins
+.yarn/releases
+.yarn/versions
 
 # testing
 /coverage
@@ -32,7 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
-!.env.example
+.env.example
 
 # vercel
 .vercel
@@ -43,7 +43,10 @@ next-env.d.ts
 
 # docs
 /docs/*
-!/docs/image-editor/
+/docs/image-editor/
 /docs/image-editor/*
-!/docs/image-editor/PHASE_1_COMPLETION.md
-!/docs/image-editor/PHASE_2_COMPLETION.md
+/docs/image-editor/PHASE_1_COMPLETION.md
+/docs/image-editor/PHASE_2_COMPLETION.md
+/docs/image-editor/PHASE_3_COMPLETION.md
+/docs/image-editor/PHASE_4_COMPLETION.md
+/docs/image-editor/PHASE_4_1_COMPLETION.md
