@@ -250,3 +250,18 @@ test("payment execution remains closed without making a request", () => {
     { code: "PAYMENTS_UNAVAILABLE" },
   );
 });
+
+test("public blog projection excludes unexpected private fields at every level", async () => {
+  const { publicBlogProjection } = await import("../services/content.service.js");
+  const input = structuredClone(blog);
+  input.document = { text: "private owner source" };
+  input.creator.secret = "private creator field";
+  input.sections[0].selection = { text: "private selection" };
+  input.blocks[0].private = "private block";
+  const free = input.blocks.flatMap((block) => block.fragments).find((fragment) => fragment.kind === "free");
+  free.private = "private fragment";
+  free.runs[0].private = "private run";
+  const projected = publicBlogProjection(validateDetail(input, input.id));
+  assert.doesNotMatch(JSON.stringify(projected), /private/);
+  assert.deepEqual(projected.blocks[0].fragments.map((fragment) => fragment.kind), blog.blocks[0].fragments.map((fragment) => fragment.kind));
+});

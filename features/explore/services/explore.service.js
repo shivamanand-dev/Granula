@@ -118,7 +118,8 @@ export async function listPublished(filters, { signal } = {}) {
   }, 15000);
   try {
     const response = await apiRequest(path, { signal: controller.signal });
-    return validatePublicPage(response.data, page);
+    const data = validatePublicPage(response.data, page);
+    return { count: data.count, page: data.page, page_size: data.page_size, next_page: data.next_page, previous_page: data.previous_page, login_required_for_more: data.login_required_for_more, results: data.results.map((card) => ({ id: card.id, creator: { id: card.creator.id, display_name: card.creator.display_name, bio: card.creator.bio }, type: card.type, title: card.title, description: card.description, category: card.category, published_at: card.published_at, premium_section_count: card.premium_section_count, preview_url: card.preview_url })) };
   } catch (error) {
     if (timedOut)
       throw new ApiError("The request timed out. Please try again.", {

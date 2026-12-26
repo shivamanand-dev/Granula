@@ -425,7 +425,11 @@ function ReaderBody({ contentId, status, userId }) {
                         key={index}
                         type="button"
                         className="reader-text-lock"
-                        onClick={() => openSection(section)}
+                        onClick={() => {
+                          if (sections[section.id]?.state === "locked")
+                            setPurchase({ section, label: `Section ${detail.sections.indexOf(section) + 1}` });
+                          else openSection(section);
+                        }}
                       >
                         <LockKeyhole size={13} /> Locked ·{" "}
                         {formatPricePaise(section.price_minor)}

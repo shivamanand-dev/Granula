@@ -215,3 +215,71 @@ The project owner reported the following results:
 These results are owner-reported and do not resolve the previously documented
 IME and premium membership safety limitations or establish complete backend
 security verification. Advanced in-place lifecycle reconciliation remains deferred.
+
+## Phase 5.2E.1: official closure
+
+The project owner officially closed Phase 5.2E.1 under MVP scope after the ten
+owner-reported manual passes above and the previously reported 134 automated
+tests. This decision does not resolve the documented IME and premium
+membership safety limitations.
+
+## Phase 5.2E.2: public blog reading
+
+Explore uses the published content list and links to the existing public reader.
+The reader renders free runs and locked section tokens from the server projection,
+shows independent prices and checks each section through the documented access
+and content endpoints. Clicking a previously checked locked passage now opens
+purchase details; payment execution remains disabled. The reader remounts for
+session and content changes, aborts pending requests, and keeps authorized text
+in memory only. My Library retains the existing purchased-section route, which
+checks entitlement and retrieves that section directly even when the public
+article is unavailable. The shared API client requests no-store responses.
+
+The reader and Explore now copy only documented public fields into UI state;
+unexpected private fields in responses are discarded. This is a defense in
+depth and cannot prevent a backend from sending sensitive bytes over the
+network or placing them in public descriptions: backend projection and
+access authorization remain essential and were not verified against a live
+service. Modified files: reader/services/content.service.js,
+reader/components/ContentReader.js, reader/tests/reader.test.js,
+explore/services/explore.service.js and explore/tests/explore.test.js.
+Fixture-based tests include public field isolation and existing access, identity,
+context and payment-gate coverage. Manual verification remains necessary for
+multiple sections and independent access, login/logout/account switching,
+purchased-section recovery after unpublishing, Explore refresh, and network,
+HTML and cache inspection on an authorized test backend. No browser testing or
+live backend mutation was performed. Phase 5.2D stays closed; IME and premium
+membership limitations remain, and AI, payments and Phase 6 remain paused.
+
+Automated verification: 136 feature tests passed, including the 134-test baseline; lint, production build and git diff --check passed.
+
+## Phase 5.2E.2: owner manual testing report
+
+The owner reported 18 passed, 0 failed, 0 blocked, and 2 not run:
+
+| Test | Scenario | Result |
+| --- | --- | --- |
+| A01 | Published blog appears on Explore | Pass |
+| A02 | Blog link opens the correct reader | Pass |
+| A03 | Title, creator and free content display correctly | Pass |
+| A04 | Article formatting is preserved | Pass |
+| A05 | Multiple premium passages appear independently locked | Pass |
+| B01 | Each premium passage displays its correct price | Pass |
+| B02 | Guest interaction prompts authentication | Pass |
+| B03 | A logged-in user without access cannot read premium text | Pass |
+| B04 | Previously checked locked passage opens purchase details | Pass |
+| B05 | Payment execution remains disabled | Pass |
+| B06 | Interacting with one passage does not unlock another | Pass |
+| C01 | Creator can retrieve authorized premium passages | Pass |
+| C02 | Existing purchased passage opens, if a test entitlement exists | Not run |
+| C03 | Purchased passage remains accessible after unpublishing | Not run |
+| C04 | Logout clears previously retrieved protected text | Pass |
+| C05 | Account switching does not expose another user's protected content | Pass |
+| D01 | Unpublished blog cannot be opened publicly | Pass |
+| D02 | Republished blog becomes accessible again | Pass |
+| D03 | Reader layout works on mobile | Pass |
+| D04 | Existing image reader functionality remains unaffected | Pass |
+
+No observations were supplied. Purchased-entitlement recovery, including after
+unpublication, remains unverified manually. These owner-reported UI results do
+not establish complete backend authorization, response or cache security.
