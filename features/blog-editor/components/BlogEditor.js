@@ -13,6 +13,7 @@ import {
   $nodesOfType,
   COMMAND_PRIORITY_CRITICAL,
   FORMAT_TEXT_COMMAND,
+  HISTORIC_TAG,
   REDO_COMMAND,
   UNDO_COMMAND,
 } from "lexical";
@@ -33,17 +34,18 @@ import {
   Save,
   ArrowUpRight,
 } from "lucide-react";
-import { $indexMonetization } from "../utils/annotations";
 import { createDocumentHistory } from "../utils/history";
 import { formatPricePaise, parsePricePaise } from "../utils/price";
 import { registerBlogSelectionListener } from "../utils/editorSelection";
+import { registerPremiumBoundaryInsertion } from "../utils/premiumBoundary";
 import { applyConfirmedSectionHighlight } from "../utils/confirmedSection";
 import {
   persistSectionChange,
   sectionChange,
   reconcileSectionHighlights,
 } from "../utils/manageSection";
-import { assertSafeSectionEdits } from "../utils/sectionEditGuard";
+import { $inlineSectionRanges } from "../utils/inlineRanges";
+import { confirmBlogSave } from "../utils/saveConfirmation";
 import {
   validateSectionRanges,
   validateTextRange,
@@ -76,7 +78,7 @@ import {
   clearBlogRecovery,
 } from "../services/blogRecovery";
 
-function EditorControls({ owner, blockIds }) {
+function EditorControls({ owner, blockIds, returnTo }) {
   const [editor] = useLexicalComposerContext();
   const router = useRouter();
   const { status: authStatus, user, authContext } = useAuth();
@@ -125,6 +127,7 @@ function EditorControls({ owner, blockIds }) {
   const revisionRef = useRef(0);
   const restoringRef = useRef(false);
   const historyRef = useRef(null);
+  const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false });
   const dialogRef = useRef(null);
   const hasUnsavedChanges = useRef(false);
 
@@ -222,26 +225,29 @@ function EditorControls({ owner, blockIds }) {
         (category && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(category))
       )
         throw new Error("Check the description and category slug.");
-      const document = editor.getEditorState().read(() => {
+      const snapshot = editor.getEditorState().read(() => {
         const current = $serializeBlogDocument(
           blockIds.current,
           undefined,
           new Set(sectionsRef.current.map((section) => section.id)),
         );
-        assertSafeSectionEdits(
-          confirmedDocument.current,
-          current,
-          sectionsRef.current,
-          $indexMonetization(),
-        );
-        return current;
+        return {
+          document: current,
+          sections: $inlineSectionRanges(
+            confirmedDocument.current,
+            current,
+            sectionsRef.current,
+            blockIds.current,
+          ),
+        };
       });
+      const { document, sections: remapped } = snapshot;
       body = {
         title: title.trim(),
         description,
         category: category || null,
         document,
-        text_section_ranges: sectionsRef.current.map((section) => ({
+        text_section_ranges: remapped.map((section) => ({
           section_id: section.id,
           range: section.selection.range,
         })),
@@ -267,31 +273,11 @@ function EditorControls({ owner, blockIds }) {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
-      if (
-        result.status !== "draft" ||
-        JSON.stringify(
-          result.sections.map((section) => [
-            section.id,
-            section.selection.range,
-            section.price_minor,
-          ]),
-        ) !==
-          JSON.stringify(
-            sectionsRef.current.map((section) => [
-              section.id,
-              section.selection.range,
-              section.price_minor,
-            ]),
-          ) ||
-        result.title !== body.title ||
-        result.description !== body.description ||
-        (result.category || null) !== body.category ||
-        JSON.stringify(result.document) !== JSON.stringify(body.document)
-      ) {
-        throw new Error("The saved draft differs from the submitted document.");
-      }
+      confirmBlogSave(result, body, sectionsRef.current, serverRevision.current);
       serverRevision.current = result.revision;
       confirmedDocument.current = result.document;
+      sectionsRef.current = result.sections;
+      setSections(result.sections);
       setSavedDocument(result.document);
       if (revisionRef.current === version) {
         hasUnsavedChanges.current = false;
@@ -310,7 +296,11 @@ function EditorControls({ owner, blockIds }) {
         setError(
           problem.status === 412
             ? "This draft changed elsewhere. Copy your unsaved text before reopening the latest version."
-            : "Save could not be confirmed. Copy your unsaved text and reopen the draft before trying again.",
+            : problem.status === 400
+              ? "The server rejected this draft. Your edits remain here; copy them before reopening the draft to review its premium passages."
+              : problem.status === 401 || problem.status === 403
+                ? "Your session cannot save this draft. Copy your unsaved text and sign in again."
+                : "Save could not be confirmed. Copy your unsaved text and reopen the draft before trying again.",
         );
       }
       return false;
@@ -400,7 +390,7 @@ function EditorControls({ owner, blockIds }) {
       if (session.user.id !== user.id) throw new Error("Your session changed.");
       let record = readBlogRecovery(window.localStorage, user.id);
       if (record?.contentId) {
-        router.replace(`/studio/blog/${record.contentId}`);
+        router.replace(`/studio/blog/${record.contentId}?from=${returnTo === "/library" ? "library" : "studio"}`);
         return;
       }
       if (record) {
@@ -461,7 +451,7 @@ function EditorControls({ owner, blockIds }) {
         );
       }
       hasUnsavedChanges.current = false;
-      router.replace(`/studio/blog/${result.id}`);
+      router.replace(`/studio/blog/${result.id}?from=${returnTo === "/library" ? "library" : "studio"}`);
     } catch (problem) {
       if (!controller.signal.aborted) {
         setServerState("Creation unconfirmed");
@@ -596,6 +586,7 @@ function EditorControls({ owner, blockIds }) {
 
   const restoreHistory = useCallback(
     (direction) => {
+      if (ownerFrozen || pendingMutation.current) return;
       if (!historyRef.current) return;
       restoringRef.current = true;
       const restored = historyRef.current[direction]();
@@ -616,13 +607,14 @@ function EditorControls({ owner, blockIds }) {
         restoringRef.current = false;
       });
     },
-    [owner],
+    [owner, ownerFrozen],
   );
 
   useEffect(() => {
-    historyRef.current = createDocumentHistory(editor, sectionsRef.current);
+    historyRef.current = createDocumentHistory(editor, sectionsRef.current, setHistoryAvailability);
+    const boundaryInsertion = registerPremiumBoundaryInsertion(editor);
     const unregister = editor.registerUpdateListener(
-      ({ editorState, dirtyElements, dirtyLeaves }) => {
+      ({ editorState, dirtyElements, dirtyLeaves, tags }) => {
         editorState.read(() => {
           const text = $getRoot().getTextContent();
           setStats({
@@ -630,7 +622,7 @@ function EditorControls({ owner, blockIds }) {
             characters: Array.from(text).length,
           });
         });
-        if (restoringRef.current || (!dirtyElements.size && !dirtyLeaves.size))
+        if (restoringRef.current || tags.has(HISTORIC_TAG) || (!dirtyElements.size && !dirtyLeaves.size))
           return;
         selectionIntent.current = null;
         setSelectionReady(false);
@@ -682,6 +674,7 @@ function EditorControls({ owner, blockIds }) {
       undo();
       redo();
       selectionChange();
+      boundaryInsertion();
     };
   }, [editor, restoreHistory, owner, ownerFrozen, authStatus, blockIds]);
 
@@ -894,7 +887,7 @@ function EditorControls({ owner, blockIds }) {
       sectionsRef.current = next;
       setSections(next);
       serverRevision.current = revision;
-      historyRef.current = createDocumentHistory(editor, next);
+      historyRef.current = createDocumentHistory(editor, next, setHistoryAvailability);
       selectionIntent.current = null;
       setSelectionReady(false);
       setSelectionStatus(
@@ -1042,7 +1035,7 @@ function EditorControls({ owner, blockIds }) {
           setLifecycle(latest.status);
         }
         if (latest || intent.mode !== "price")
-          historyRef.current = createDocumentHistory(editor, next);
+          historyRef.current = createDocumentHistory(editor, next, setHistoryAvailability);
       } finally {
         restoringRef.current = false;
       }
@@ -1098,9 +1091,9 @@ function EditorControls({ owner, blockIds }) {
     <>
       <header className="blog-header">
         <Link
-          href="/explore"
+          href={returnTo}
           className="blog-back"
-          aria-label="Back to Explore"
+          aria-label={returnTo === "/library" ? "Back to My Library" : "Back to Content Studio"}
           onClick={(event) => {
             if (
               hasUnsavedChanges.current &&
@@ -1194,7 +1187,7 @@ function EditorControls({ owner, blockIds }) {
         <button
           title="Undo"
           aria-label="Undo"
-          disabled={!canWrite || ownerFrozen || busy}
+          disabled={!canWrite || ownerFrozen || busy || !historyAvailability.canUndo}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => editor.dispatchCommand(UNDO_COMMAND, undefined)}
         >
@@ -1203,7 +1196,7 @@ function EditorControls({ owner, blockIds }) {
         <button
           title="Redo"
           aria-label="Redo"
-          disabled={!canWrite || ownerFrozen || busy}
+          disabled={!canWrite || ownerFrozen || busy || !historyAvailability.canRedo}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => editor.dispatchCommand(REDO_COMMAND, undefined)}
         >
@@ -1262,24 +1255,30 @@ function EditorControls({ owner, blockIds }) {
         {selectionStatus}
       </span>
       {showPublicNotice && (
-        <FloatingNotice tone="warning" onDismiss={() => setShowPublicNotice(false)}>
-            {!owner
-              ? recovery && !recovery.contentId
-                ? "Restore your previous draft details and text to retry safely, or check Studio."
-                : "Add a title and description, then create your draft to start writing. These details will be public when you publish."
-              : ownerFrozen
-                ? "This blog's text and details are locked after its first publication."
-                : "Your title, description and category will be public when published."}
+        <FloatingNotice
+          tone="warning"
+          onDismiss={() => setShowPublicNotice(false)}
+        >
+          {!owner
+            ? recovery && !recovery.contentId
+              ? "Restore your previous draft details and text to retry safely, or check Studio."
+              : "Add a title and description, then create your draft to start writing. These details will be public when you publish."
+            : ownerFrozen
+              ? "This blog's text and details are locked after its first publication."
+              : "Your title, description and category will be public when published."}
         </FloatingNotice>
       )}
       {!owner && recoveryError && showRecoveryError && (
         <FloatingNotice onDismiss={() => setShowRecoveryError(false)}>
-            {recoveryError} Draft creation is unavailable until recovery storage
-            is accessible.
+          {recoveryError} Draft creation is unavailable until recovery storage
+          is accessible.
         </FloatingNotice>
       )}
       {!owner && recovery && showRecoveryNotice && (
-        <FloatingNotice tone="warning" onDismiss={() => setShowRecoveryNotice(false)}>
+        <FloatingNotice
+          tone="warning"
+          onDismiss={() => setShowRecoveryNotice(false)}
+        >
           <span>
             A previous draft creation may have succeeded.{" "}
             {recovery.contentId ? (
@@ -1608,7 +1607,7 @@ function EditorControls({ owner, blockIds }) {
   );
 }
 
-function AuthenticatedBlogEditor({ owner }) {
+function AuthenticatedBlogEditor({ owner, returnTo }) {
   const blockIds = useRef(new Map());
   const config = {
     ...createBlogEditorConfig(),
@@ -1619,13 +1618,13 @@ function AuthenticatedBlogEditor({ owner }) {
   return (
     <LexicalComposer initialConfig={config}>
       <div className="blog-editor">
-        <EditorControls owner={owner} blockIds={blockIds} />
+        <EditorControls owner={owner} blockIds={blockIds} returnTo={returnTo} />
       </div>
     </LexicalComposer>
   );
 }
 
-export default function BlogEditor({ owner = null }) {
+export default function BlogEditor({ owner = null, returnTo = "/studio" }) {
   const { status, user, authContext } = useAuth();
   if (status === "loading")
     return (
@@ -1646,6 +1645,7 @@ export default function BlogEditor({ owner = null }) {
     <AuthenticatedBlogEditor
       key={`${user.id}:${authContext}:${owner?.id || "new"}`}
       owner={owner}
+      returnTo={returnTo}
     />
   );
 }

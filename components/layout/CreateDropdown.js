@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ArrowRight, Plus } from "lucide-react";
 import {
   AnimatePresence,
@@ -17,6 +18,7 @@ import "./create-dropdown.css";
 function CreateMenu({ id, onNavigate }) {
   const reducedMotion = useReducedMotion();
   const isPresent = useIsPresent();
+  const pathname = usePathname();
 
   return (
     <motion.div
@@ -63,7 +65,7 @@ function CreateMenu({ id, onNavigate }) {
             <Link
               key={optionId}
               className="create-option"
-              href={href}
+              href={optionId === "blog" && (pathname === "/library" || pathname === "/studio") ? `${href}?from=${pathname === "/library" ? "library" : "studio"}` : href}
               onClick={onNavigate}
             >
               {content}

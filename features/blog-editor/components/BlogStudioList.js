@@ -41,7 +41,7 @@ function BlogList({ userId }) {
           <span className="eyebrow">YOUR WRITING</span>
           <h2>Blogs</h2>
         </div>
-        <Link href="/create/blog" className="button outline small">
+        <Link href="/create/blog?from=studio" className="button outline small">
           Write a blog
         </Link>
       </div>

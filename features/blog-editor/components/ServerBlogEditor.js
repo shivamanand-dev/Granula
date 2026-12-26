@@ -8,7 +8,7 @@ import { validateDocument, validateSectionRanges } from "../utils/blogDocument";
 import BlogEditor from "./BlogEditor";
 import { readBlogRecovery, clearBlogRecovery } from "../services/blogRecovery";
 
-function OwnedBlog({ id, userId }) {
+function OwnedBlog({ id, userId, returnTo }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -79,7 +79,7 @@ function OwnedBlog({ id, userId }) {
         >
           Try again
         </button>{" "}
-        <Link href="/studio">Back to Studio</Link>
+        <Link href={returnTo}>Back</Link>
       </main>
     );
   if (!result)
@@ -88,9 +88,9 @@ function OwnedBlog({ id, userId }) {
         Loading your blog...
       </main>
     );
-  return <BlogEditor owner={result} />;
+  return <BlogEditor owner={result} returnTo={returnTo} />;
 }
-export default function ServerBlogEditor({ id }) {
+export default function ServerBlogEditor({ id, returnTo = "/studio" }) {
   const { status, user, authContext } = useAuth();
   if (status === "loading")
     return (
@@ -110,6 +110,7 @@ export default function ServerBlogEditor({ id }) {
       key={`${id}:${user.id}:${authContext}`}
       id={id}
       userId={user.id}
+      returnTo={returnTo}
     />
   );
 }

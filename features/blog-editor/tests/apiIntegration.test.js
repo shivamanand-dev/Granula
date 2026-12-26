@@ -9,6 +9,10 @@ import {
   $getRoot,
   $setSelection,
   SELECTION_CHANGE_COMMAND,
+  BEFORE_INPUT_COMMAND,
+  CONTROLLED_TEXT_INSERTION_COMMAND,
+  COMMAND_PRIORITY_LOW,
+  $getSelection,
 } from "lexical";
 import { MarkNode } from "@lexical/mark";
 import {
@@ -38,6 +42,9 @@ import {
   $captureSelectionIntent,
 } from "../utils/selectionRange.js";
 import { $indexMonetization } from "../utils/annotations.js";
+import { $inlineSectionRanges } from "../utils/inlineRanges.js";
+import { confirmBlogSave } from "../utils/saveConfirmation.js";
+import { registerPremiumBoundaryInsertion } from "../utils/premiumBoundary.js";
 import { assertSafeSectionEdits } from "../utils/sectionEditGuard.js";
 import { $initializeOwnerBlog } from "../utils/blogEditorConfig.js";
 import { registerBlogSelectionListener } from "../utils/editorSelection.js";
@@ -62,6 +69,15 @@ const preview =
   openapi.paths["/studio/contents/{content_id}/preview/"].get.responses["200"]
     .content["application/json"].examples.default.value;
 const context = "blog-test-context";
+
+test("save confirmation accepts reordered JSON keys but rejects stale or different content", () => {
+  const document = { blocks: [{ id: id(1), kind: "paragraph", runs: [{ text: "hello", marks: ["bold", "italic"] }] }] };
+  const body = { title: "Title", description: "", category: null, document, text_section_ranges: [] };
+  const response = { status: "draft", revision: 2, title: "Title", description: "", category: null, sections: [], document: { blocks: [{ runs: [{ marks: ["italic", "bold"], text: "hello" }], kind: "paragraph", id: id(1) }] } };
+  assert.doesNotThrow(() => confirmBlogSave(response, body, [], 1));
+  assert.throws(() => confirmBlogSave({ ...response, revision: 1 }, body, [], 1));
+  assert.throws(() => confirmBlogSave({ ...response, title: "Changed" }, body, [], 1));
+});
 
 test("management validates exact prices and permits a replacement over its own range only", () => {
   const document = {
@@ -563,6 +579,269 @@ test("the editor initialization rejects inconsistent server section ranges", () 
     /invalid/i,
   );
 });
+test("editor boundary command keeps inserted text free at both ends and between adjacent sections", () => {
+  for (const edge of ["start", "end", "adjacent"]) {
+    const instance = editor();
+    const ids = new Map();
+    const text =
+      edge === "adjacent"
+        ? "one two threefour five six"
+        : "before one two three after";
+    const doc = {
+      blocks: [
+        { id: id(1), kind: "paragraph", runs: [{ text, marks: ["bold"] }] },
+      ],
+    };
+    const make = (n, start, end) => ({
+      id: id(n),
+      price_minor: n * 100,
+      selection: {
+        kind: "text",
+        range: {
+          start: { block_id: id(1), offset_utf16: start },
+          end: { block_id: id(1), offset_utf16: end },
+        },
+      },
+    });
+    const sections =
+      edge === "adjacent"
+        ? [make(2, 0, 13), make(3, 13, 26)]
+        : [make(2, 7, 20)];
+    instance.update(() => $restoreBlogDocument(doc, ids, sections), {
+      discrete: true,
+    });
+    const unregister = registerPremiumBoundaryInsertion(instance);
+    instance.update(
+      () => {
+        const marked = $getRoot()
+          .getFirstChild()
+          .getChildren()
+          .find((node) => node.getType() === "mark");
+        const node = marked.getFirstChild();
+        node.select(
+          edge === "start" ? 0 : node.getTextContentSize(),
+          edge === "start" ? 0 : node.getTextContentSize(),
+        );
+        $getSelection().format = node.getFormat();
+        let prevented = false;
+        instance.dispatchCommand(BEFORE_INPUT_COMMAND, {
+          inputType: "insertText",
+          data: "X",
+          isComposing: false,
+          preventDefault() {
+            prevented = true;
+          },
+        });
+        assert.equal(prevented, true);
+      },
+      { discrete: true },
+    );
+    instance.getEditorState().read(() => {
+      const current = $serializeBlogDocument(
+        ids,
+        undefined,
+        new Set(sections.map((s) => s.id)),
+      );
+      const updated = $inlineSectionRanges(doc, current, sections, ids);
+      assert.equal(
+        validateTextRange(current, updated[0].selection.range).text,
+        "one two three",
+      );
+      assert.equal(updated[0].id, id(2));
+      assert.equal(updated[0].price_minor, 200);
+      if (edge === "adjacent")
+        assert.equal(
+          validateTextRange(current, updated[1].selection.range).text,
+          "four five six",
+        );
+      assert.ok(
+        current.blocks[0].runs.every((run) => run.marks.includes("bold")),
+      );
+    });
+    unregister();
+  }
+});
+test("controlled insertion strictly inside a premium passage remains protected", () => {
+  const instance = editor();
+  const ids = new Map();
+  const doc = {
+    blocks: [
+      {
+        id: id(1),
+        kind: "paragraph",
+        runs: [{ text: "one two three", marks: [] }],
+      },
+    ],
+  };
+  const section = {
+    id: id(2),
+    price_minor: 500,
+    selection: {
+      kind: "text",
+      range: {
+        start: { block_id: id(1), offset_utf16: 0 },
+        end: { block_id: id(1), offset_utf16: 13 },
+      },
+    },
+  };
+  instance.update(() => $restoreBlogDocument(doc, ids, [section]), {
+    discrete: true,
+  });
+  const unregister = registerPremiumBoundaryInsertion(instance);
+  const fallback = instance.registerCommand(
+    CONTROLLED_TEXT_INSERTION_COMMAND,
+    (value) => {
+      $getSelection().insertText(value);
+      return true;
+    },
+    COMMAND_PRIORITY_LOW,
+  );
+  instance.update(
+    () => {
+      $getRoot().getFirstChild().getFirstChild().getFirstChild().select(4, 4);
+      instance.dispatchCommand(CONTROLLED_TEXT_INSERTION_COMMAND, "X");
+    },
+    { discrete: true },
+  );
+  instance.getEditorState().read(() => {
+    const current = $serializeBlogDocument(
+      ids,
+      undefined,
+      new Set([section.id]),
+    );
+    const [updated] = $inlineSectionRanges(doc, current, [section], ids);
+    assert.equal(
+      validateTextRange(current, updated.selection.range).text,
+      "one Xtwo three",
+    );
+    assert.equal(updated.price_minor, 500);
+  });
+  unregister();
+  fallback();
+});
+test("boundary-corrected ranges are sent in the atomic document PATCH", async () => {
+  const instance = editor();
+  const ids = new Map();
+  const document = {
+    blocks: [
+      {
+        id: id(1),
+        kind: "paragraph",
+        runs: [{ text: "one two three", marks: [] }],
+      },
+    ],
+  };
+  const section = {
+    id: id(2),
+    price_minor: 500,
+    selection: {
+      kind: "text",
+      range: {
+        start: { block_id: id(1), offset_utf16: 0 },
+        end: { block_id: id(1), offset_utf16: 13 },
+      },
+    },
+  };
+  instance.update(() => $restoreBlogDocument(document, ids, [section]), {
+    discrete: true,
+  });
+  const unregister = registerPremiumBoundaryInsertion(instance);
+  instance.update(
+    () => {
+      $getRoot().getFirstChild().getFirstChild().getFirstChild().select(0, 0);
+      instance.dispatchCommand(CONTROLLED_TEXT_INSERTION_COMMAND, "X");
+    },
+    { discrete: true },
+  );
+  const body = instance.getEditorState().read(() => {
+    const current = $serializeBlogDocument(
+      ids,
+      undefined,
+      new Set([section.id]),
+    );
+    const ranges = $inlineSectionRanges(document, current, [section], ids);
+    return {
+      document: current,
+      text_section_ranges: ranges.map((item) => ({
+        section_id: item.id,
+        range: item.selection.range,
+      })),
+    };
+  });
+  assert.equal(body.text_section_ranges[0].range.start.offset_utf16, 1);
+  const oldFetch = globalThis.fetch;
+  setCsrfToken("csrf");
+  globalThis.fetch = async (_url, options) => {
+    assert.deepEqual(JSON.parse(options.body), body);
+    assert.equal(options.headers.get("X-Expected-Revision"), "1");
+    return new Response(JSON.stringify({ ...draft, revision: 2 }), {
+      headers: {
+        "Content-Type": "application/json",
+        "X-Auth-Context": context,
+        "X-Content-Revision": "2",
+      },
+    });
+  };
+  try {
+    await updateBlog(draft.id, body, { context, expectedRevision: 1 });
+  } finally {
+    globalThis.fetch = oldFetch;
+    setCsrfToken(null);
+    unregister();
+  }
+});
+test("inline Lexical edits derive updated UTF-16 ranges while preserving section identity and price", () => {
+  const instance = editor();
+  const ids = new Map();
+  const doc = {
+    blocks: [
+      {
+        id: id(1),
+        kind: "paragraph",
+        runs: [{ text: "free one two three end", marks: [] }],
+      },
+    ],
+  };
+  const section = {
+    id: id(2),
+    price_minor: 550,
+    selection: {
+      kind: "text",
+      range: {
+        start: { block_id: id(1), offset_utf16: 5 },
+        end: { block_id: id(1), offset_utf16: 18 },
+      },
+    },
+  };
+  instance.update(() => $restoreBlogDocument(doc, ids, [section]), {
+    discrete: true,
+  });
+  instance.update(
+    () => {
+      const nodes = $getRoot().getFirstChild().getAllTextNodes();
+      nodes[0].setTextContent("😀 " + nodes[0].getTextContent());
+      nodes[1].setTextContent(
+        nodes[1].getTextContent().replace("two", "two extra"),
+      );
+    },
+    { discrete: true },
+  );
+  instance.getEditorState().read(() => {
+    const current = $serializeBlogDocument(
+      ids,
+      undefined,
+      new Set([section.id]),
+    );
+    const [updated] = $inlineSectionRanges(doc, current, [section], ids);
+    assert.equal(updated.id, section.id);
+    assert.equal(updated.price_minor, 550);
+    assert.equal(updated.selection.range.start.offset_utf16, 8);
+    assert.equal(
+      validateTextRange(current, updated.selection.range).text,
+      "one two extra three",
+    );
+  });
+});
 test("unsupported formatting is rejected instead of silently discarded", () => {
   const instance = editor();
   instance.update(
@@ -922,4 +1201,28 @@ test("preview rejects stale revisions and locked fragments containing text", asy
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("inline premium deletion retains identity and remaps UTF-16 offsets", () => {
+  const instance = editor();
+  const ids = new Map();
+  const doc = { blocks: [{ id: id(1), kind: "paragraph", runs: [{ text: "free one two three end", marks: [] }] }] };
+  const section = { id: id(2), price_minor: 550, selection: { kind: "text", range: { start: { block_id: id(1), offset_utf16: 5 }, end: { block_id: id(1), offset_utf16: 18 } } } };
+  instance.update(() => $restoreBlogDocument(doc, ids, [section]), { discrete: true });
+  instance.update(() => {
+    const nodes = $getRoot().getFirstChild().getAllTextNodes();
+    nodes[0].select(0, 1);
+    $getSelection().removeText();
+    const premium = $getRoot().getFirstChild().getAllTextNodes()[1];
+    premium.select(4, 7);
+    $getSelection().removeText();
+  }, { discrete: true });
+  instance.getEditorState().read(() => {
+    const current = $serializeBlogDocument(ids, undefined, new Set([section.id]));
+    const [updated] = $inlineSectionRanges(doc, current, [section], ids);
+    assert.equal(updated.id, section.id);
+    assert.equal(updated.price_minor, 550);
+    assert.equal(updated.selection.range.start.offset_utf16, 4);
+    assert.equal(validateTextRange(current, updated.selection.range).text, "one  three");
+  });
 });

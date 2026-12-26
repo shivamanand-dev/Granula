@@ -33,3 +33,69 @@ Run the current non-browser tests with:
 ```sh
 node --experimental-default-type=module --test features/blog-editor/tests/core.test.js
 ```
+
+## Phase 5.2: deferred IME work
+
+Ordinary keyboard insertion at premium section boundaries is implemented.
+Advanced IME composition reconciliation and a composition-related save guard
+are not implemented and are deferred to Phase 5.2F. IME input has not been
+verified as safe. Phase 5.2D.1d must account for all shared save-coordinator
+entry points when coordinating this future guard with document and section
+mutations. Manual multilingual and mobile keyboard testing remains pending.
+
+## Phase 5.2D: stabilization in progress
+
+The deployed save failure has not been reproduced; its precise cause remains
+unknown. The confirmation path previously compared JSON property and section
+order, which can reject a valid response after a successful PATCH. The editor
+now compares contract fields and validates ranges, prices and advancing revision.
+Known 400 and authorization failures receive more specific messages. Files changed
+for this fix: components/BlogEditor.js, utils/saveConfirmation.js and
+/tests/apiIntegration.test.js. The full non-browser suite passed 128 tests;
+lint, production build and git diff --check passed. npm printed a PowerShell
+access warning while invoking lint and build, but both commands succeeded.
+
+The create, edit, save, section management and restore flows exist, but MVP
+closure has not been verified. In particular, removing monetization when an
+invalid pending edit prevents saving remains unresolved. IME membership can
+bypass intent verification; composition safety is not implemented. Manual
+browser testing must cover creation, formatting, saving, selection, pricing,
+section management, reopen, concurrent edits, stale revisions and mobile IME.
+A sanitized failing request ID, status, response body and revision/context
+headers are needed to diagnose the deployed failure without exposing article
+text or credentials. Backend behavior and manual verification remain pending.
+
+Deferred: comprehensive deletion and replacement remapping (5.2D.1c), advanced
+autosave, structural remapping (5.2D.2), clipboard membership reconstruction
+(5.2D.3), server-aware section history (5.2D.4), multi-session conflict
+merging (5.2D.5), and full IME reconciliation (5.2F). AI and payments remain
+paused; Phase 6 remains paused.
+
+## Phase 5.2D: document redo regression
+
+The editor uses a custom snapshot history, not Lexical HistoryPlugin. Its
+critical-priority command handlers serve both the toolbar and Lexical's keyboard
+shortcuts; there were no CAN_UNDO/CAN_REDO subscriptions. After undo, a restored
+editor state could reach the update listener after the temporary restoration
+flag was cleared. Recording that state as a new edit truncated the redo branch.
+Autosave confirmation updates server metadata and does not reconstruct marks;
+confirmed section mutations intentionally rebase snapshot history because
+server-backed section history remains deferred.
+
+History restores now use Lexical 0.54's HISTORIC_TAG, which the update listener
+ignores when recording changes. Toolbar availability follows the actual history
+position. Existing publication and pending-mutation command guards and dirty
+tracking on successful restores remain in place. The feature suite includes
+headless command, multiple-step, save-confirmation, premium-mark, availability,
+selection-only and guard coverage. These tests simulate command routing and save
+confirmation; they do not mount the React editor or exercise actual keyboard
+DOM events, asynchronous network scheduling, or a live server.
+
+Manual checks remain: toolbar and Ctrl+Y/Ctrl+Shift+Z in supported browsers,
+undo/redo while autosaves are in flight, premium ranges and prices after saving
+and reopening, and publication/mutation restrictions. No browser testing or
+live backend mutations were performed. Advanced server-backed history for
+section mutations remains deferred.
+
+Automated verification: 131 feature tests passed (including the 128-test
+baseline), lint and production build passed, and git diff --check passed.
