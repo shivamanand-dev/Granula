@@ -99,3 +99,24 @@ section mutations remains deferred.
 
 Automated verification: 131 feature tests passed (including the 128-test
 baseline), lint and production build passed, and git diff --check passed.
+
+## Phase 5.2D: owner manual MVP verification
+
+The project owner reported the following manual results:
+
+| Test | Scenario | Result |
+| --- | --- | --- |
+| T01 | Create a blog, write text, and verify autosave | Pass |
+| T02 | Edit an existing blog and verify the save confirmation error no longer appears | Pass |
+| T03 | Create a premium section and assign a price | Pass |
+| T04 | Edit an existing premium section's price or selection | Pass |
+| T05 | Remove monetization while preserving the original text | Pass |
+| T06 | Use Undo and Redo through the toolbar | Pass |
+| T07 | Use Ctrl+Z, Ctrl+Y, and Ctrl+Shift+Z | Pass |
+| T08 | Verify Undo and Redo after autosave completes | Pass |
+| T09 | Refresh and verify saved text, premium highlights, and prices | Pass |
+| T10 | Verify unsupported premium edits can be safely undone | Pass |
+
+These results are owner-reported. They do not establish coverage of the other
+previously documented deferred scenarios, including IME and server-backed
+section history.

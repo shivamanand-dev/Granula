@@ -690,3 +690,22 @@
     animation: none;
   }
 }
+
+/* Text-led stories need room to read, even without cover images. */
+.explore-editorial .blog-card {
+  height: 100%;
+  background: var(--background-surface);
+}
+.explore-editorial { align-items: stretch; }
+.explore-editorial .blog-card .explore-card-link { height: 100%; }
+.explore-editorial .blog-card .explore-card-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 260px;
+  height: 100%;
+  padding: 28px;
+}
+.explore-editorial .blog-card h3 { font-size: 27px; line-height: 1.15; margin: 20px 0 12px; }
+.explore-editorial .blog-card .explore-card-excerpt { font-size: 14px; -webkit-line-clamp: 3; }
+.explore-editorial .blog-card .explore-creator { margin-top: auto; padding-top: 24px; }
+.explore-editorial .blog-card .explore-card-footer { font-size: 11px; }

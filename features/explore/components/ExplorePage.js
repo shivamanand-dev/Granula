@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Search,
   X,
-  LayoutGrid,
   FileText,
   Image as ImageIcon,
   Video,
@@ -23,13 +22,12 @@ import { BRAND } from "@/config/brand.config";
 import useSlidingIndicator from "../hooks/useSlidingIndicator";
 
 const icons = {
-  all: LayoutGrid,
   blog: FileText,
   image: ImageIcon,
   video: Video,
   audio: Headphones,
 };
-const defaults = { type: "all", category: "all", query: "" };
+const defaults = { type: "image", category: "all", query: "" };
 const empty = { posts: [], nextPage: null, loginRequired: false };
 
 function readFilters() {
@@ -37,7 +35,7 @@ function readFilters() {
   const type = params.get("type");
   const category = params.get("category");
   return {
-    type: ["blog", "image"].includes(type) ? type : "all",
+    type: ["blog", "image"].includes(type) ? type : "image",
     category:
       TOPICS.find((item) => item.toLowerCase() === category?.toLowerCase()) ||
       "all",
@@ -46,7 +44,7 @@ function readFilters() {
 }
 function toParams(filters) {
   const params = new URLSearchParams();
-  if (filters.type !== "all") params.set("type", filters.type);
+  params.set("type", filters.type);
   if (filters.category !== "all")
     params.set("category", filters.category.toLowerCase());
   if (filters.query.trim()) params.set("q", filters.query.trim());
@@ -298,7 +296,7 @@ export default function ExplorePage() {
   const returnTo = `/explore${serialized ? `?${serialized}` : ""}`;
   function reset() {
     setQuery("");
-    setFilters(defaults);
+    setFilters((current) => ({ ...defaults, type: current.type }));
   }
   const emptyTitle = filters.query
     ? "No matching posts found."
@@ -306,9 +304,7 @@ export default function ExplorePage() {
       ? "No posts found for this topic."
       : filters.type === "blog"
         ? "No published blogs yet."
-        : filters.type === "image"
-          ? "No published images yet."
-          : "No published posts yet.";
+        : "No published images yet.";
   return (
     <main className="explore-page wrap">
       <header className="explore-header">
@@ -417,9 +413,7 @@ export default function ExplorePage() {
           <h2>
             {filters.type === "blog"
               ? "Stories to stay with."
-              : filters.type === "image"
-                ? "A different perspective."
-                : "A little bit of everything."}
+              : "A different perspective."}
           </h2>
         </div>
       </div>
