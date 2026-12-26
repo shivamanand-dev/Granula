@@ -21,6 +21,7 @@ export default function ImageStudio() {
   const { user, status } = useAuth();
   const router = useRouter();
   const [page, setPage] = useState(1);
+  const [publicationStatus, setPublicationStatus] = useState("all");
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -43,6 +44,7 @@ export default function ImageStudio() {
         const result = await listOwnedImages({
           context: session.context,
           page,
+          status: publicationStatus,
           signal: abort.signal,
         });
         if (!abort.signal.aborted) {
@@ -58,7 +60,7 @@ export default function ImageStudio() {
     }
     load();
     return () => abort.abort();
-  }, [user, status, page, retry]);
+  }, [user, status, page, retry, publicationStatus]);
   return (
     <main className="wrap image-studio">
       <div className="image-studio-heading">
@@ -70,6 +72,11 @@ export default function ImageStudio() {
         <Link className="button dark" href="/studio/image/new">
           <ImagePlus size={17} aria-hidden="true" /> Create an image
         </Link>
+      </div>
+      <div className="studio-status-filter" role="group" aria-label="Filter by publication status">
+        {[ ["all", "All"], ["draft", "Draft"], ["published", "Published"], ["unpublished", "Unpublished"] ].map(([value, label]) => (
+          <button key={value} type="button" aria-pressed={publicationStatus === value} onClick={() => { if (value !== publicationStatus) { setData(null); setPage(1); setPublicationStatus(value); } }}>{label}</button>
+        ))}
       </div>
       {status !== "authenticated" ||
       !user ||
@@ -93,7 +100,7 @@ export default function ImageStudio() {
           <span className="image-studio-empty-icon">
             <Images size={24} aria-hidden="true" />
           </span>
-          <h2>Your images start here.</h2>
+          <h2>{publicationStatus === "all" ? "Your images start here." : `No ${publicationStatus} images yet.`}</h2>
           <p>
             When you create an image, you can return to it here to keep working
             or manage your publication.
@@ -137,7 +144,7 @@ export default function ImageStudio() {
           </button>
         </div>
       )}
-      <BlogStudioList />
+      <BlogStudioList publicationStatus={publicationStatus} />
     </main>
   );
 }

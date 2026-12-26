@@ -107,9 +107,10 @@ export async function updateBlog(id, body, options) {
   });
   return validateOwnerBlog(data, id);
 }
-export async function listOwnedBlogs({ context, page = 1, signal } = {}) {
+export async function listOwnedBlogs({ context, page = 1, status = "all", signal } = {}) {
+  if (!["all", "draft", "published", "unpublished"].includes(status)) throw new ApiError("Invalid publication status.");
   if (!Number.isSafeInteger(page) || page < 1) fail("Invalid page number.");
-  const response = await apiRequest(`/studio/contents?type=blog&page=${page}`, {
+  const response = await apiRequest(`/studio/contents?type=blog&page=${page}${status === "all" ? "" : `&status=${status}`}`, {
     signal,
   });
   verifyContext(response, context);

@@ -194,3 +194,24 @@ integration and owner manual verification. No browser or live backend tests were
 performed. IME and premium membership intent remain unresolved; valid ranges
 alone do not establish correct membership. This is not a claim of readiness for
 unrestricted production publication. AI, payments and Phase 6 remain paused.
+
+## Phase 5.2E.1: owner manual verification
+
+The project owner reported the following results:
+
+| Test | Scenario | Result |
+| --- | --- | --- |
+| 1 | Preview a blog containing multiple premium sections | Pass |
+| 2 | Verify premium passages are locked in preview | Pass |
+| 3 | Attempt to publish with an unpriced section | Pass |
+| 4 | Assign valid prices and publish the article | Pass |
+| 5 | Open the article using View Publication | Pass |
+| 6 | Verify the published blog appears on Explore | Pass |
+| 7 | Unpublish the article and verify public access is restricted | Pass |
+| 8 | Republish the article | Pass |
+| 9 | Verify body editing is restricted after first publication | Pass |
+| 10 | Verify existing premium section prices can still be updated | Pass |
+
+These results are owner-reported and do not resolve the previously documented
+IME and premium membership safety limitations or establish complete backend
+security verification. Advanced in-place lifecycle reconciliation remains deferred.

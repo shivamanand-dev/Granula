@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { getCurrentUser } from "@/lib/api/auth";
 import { listOwnedBlogs } from "../services/blog.service";
 
-function BlogList({ userId }) {
+function BlogList({ userId, publicationStatus }) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -20,6 +20,7 @@ function BlogList({ userId }) {
         const result = await listOwnedBlogs({
           context: session.context,
           page,
+          status: publicationStatus,
           signal: controller.signal,
         });
         if (!controller.signal.aborted) {
@@ -33,7 +34,7 @@ function BlogList({ userId }) {
     }
     load();
     return () => controller.abort();
-  }, [userId, page, retry]);
+  }, [userId, page, retry, publicationStatus]);
   return (
     <section className="studio-blogs">
       <div className="studio-blogs-heading">
@@ -55,7 +56,7 @@ function BlogList({ userId }) {
       ) : !data ? (
         <p role="status">Loading blogs...</p>
       ) : !data.results.length ? (
-        <p>No blogs yet.</p>
+        <p>{publicationStatus === "all" ? "No blogs yet." : `No ${publicationStatus} blogs yet.`}</p>
       ) : (
         <>
           <div className="studio-blogs-list">
@@ -104,8 +105,8 @@ function BlogList({ userId }) {
     </section>
   );
 }
-export default function BlogStudioList() {
+export default function BlogStudioList({ publicationStatus = "all" }) {
   const { status, user, authContext } = useAuth();
   if (status !== "authenticated" || !user?.id) return null;
-  return <BlogList key={`${user.id}:${authContext}`} userId={user.id} />;
+  return <BlogList key={`${user.id}:${authContext}:${publicationStatus}`} userId={user.id} publicationStatus={publicationStatus} />;
 }

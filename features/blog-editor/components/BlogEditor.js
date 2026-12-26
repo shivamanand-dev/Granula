@@ -116,6 +116,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
   const [limits, setLimits] = useState(null);
   const [error, setError] = useState("");
   const [showPublicNotice, setShowPublicNotice] = useState(true);
+  const [publicationSuccess, setPublicationSuccess] = useState("");
   const [showRecoveryNotice, setShowRecoveryNotice] = useState(true);
   const [showRecoveryError, setShowRecoveryError] = useState(true);
   const [stats, setStats] = useState({ words: 0, characters: 0 });
@@ -133,6 +134,16 @@ function EditorControls({ owner, blockIds, returnTo }) {
   const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false });
   const dialogRef = useRef(null);
   const hasUnsavedChanges = useRef(false);
+
+  useEffect(() => {
+    if (!owner || !["published", "unpublished"].includes(owner.status)) return;
+    try {
+      const key = `blog-${owner.status}:${owner.id}`;
+      if (sessionStorage.getItem(key) !== String(owner.revision)) return;
+      sessionStorage.removeItem(key);
+      queueMicrotask(() => setPublicationSuccess(owner.status));
+    } catch { /* Storage may be unavailable. */ }
+  }, [owner]);
 
   useEffect(() => {
     if (!owner) return;
@@ -555,6 +566,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
       if (!controller.signal.aborted) {
         completed = true;
         hasUnsavedChanges.current = false;
+        try { sessionStorage.setItem(`blog-${confirmed.status}:${owner.id}`, String(confirmed.revision)); } catch { /* Reload still reconciles the confirmed state. */ }
         window.location.reload();
       }
     } catch {
@@ -1264,7 +1276,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
       >
         {selectionStatus}
       </span>
-      {showPublicNotice && (
+      {showPublicNotice && !ownerFrozen && (
         <FloatingNotice
           tone="warning"
           onDismiss={() => setShowPublicNotice(false)}
@@ -1273,9 +1285,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
             ? recovery && !recovery.contentId
               ? "Restore your previous draft details and text to retry safely, or check Studio."
               : "Add a title and description, then create your draft to start writing. These details will be public when you publish."
-            : ownerFrozen
-              ? "This blog's text and details are locked after its first publication."
-              : "Your title, description and category will be public when published."}
+            : "Your title, description and category will be public when published."}
         </FloatingNotice>
       )}
       {!owner && recoveryError && showRecoveryError && (
@@ -1523,6 +1533,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
           {sections.length} saved sections · {serverState}
         </span>
       </footer>
+      {publicationSuccess && <FloatingNotice tone="success" onDismiss={() => setPublicationSuccess("")}>Your blog was {publicationSuccess} successfully.</FloatingNotice>}
       {error && !dialog && (
         <FloatingNotice onDismiss={() => setError("")}>{error}</FloatingNotice>
       )}

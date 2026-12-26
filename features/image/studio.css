@@ -245,3 +245,8 @@
     transition: none;
   }
 }
+
+.studio-status-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; }
+.studio-status-filter button { padding: 9px 16px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--background-surface); color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; }
+.studio-status-filter button[aria-pressed="true"] { background: var(--button-primary-background); color: var(--text-primary); border-color: var(--locked-content-border); }
+.studio-status-filter button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

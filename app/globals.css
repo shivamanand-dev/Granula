@@ -1513,6 +1513,11 @@ footer {
   font-size: 13px;
   line-height: 1.5;
 }
+.floating-notice--success {
+  border-color: var(--blog-guidance-border);
+  background: var(--blog-guidance-surface);
+  color: var(--blog-guidance-text);
+}
 .floating-notice--warning {
   border-color: var(--border-warning);
   background: var(--surface-warning);
