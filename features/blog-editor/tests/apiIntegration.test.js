@@ -1226,3 +1226,21 @@ test("inline premium deletion retains identity and remaps UTF-16 offsets", () =>
     assert.equal(validateTextRange(current, updated.selection.range).text, "one  three");
   });
 });
+
+test("safe preview validates premium identity and INR prices", async () => {
+  const original = globalThis.fetch;
+  let data = structuredClone(preview);
+  globalThis.fetch = async () => new Response(JSON.stringify(data), { headers: {
+    "Content-Type": "application/json", "X-Auth-Context": context, "X-Content-Revision": "5",
+  } });
+  try {
+    assert.ok(data.sections.length);
+    data.sections[0].price_minor = null;
+    assert.equal((await getBlogPreview(draft.id, { context, expectedRevision: 5 })).sections[0].price_minor, null);
+    data.sections[0].price_minor = 0;
+    await assert.rejects(getBlogPreview(draft.id, { context, expectedRevision: 5 }));
+    data.sections[0].price_minor = 100;
+    data.sections.push({ ...data.sections[0] });
+    await assert.rejects(getBlogPreview(draft.id, { context, expectedRevision: 5 }));
+  } finally { globalThis.fetch = original; }
+});

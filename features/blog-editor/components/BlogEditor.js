@@ -70,6 +70,8 @@ import {
 import { getCurrentUser } from "@/lib/api/auth";
 import { useAuth } from "@/hooks/useAuth";
 import BlogPreview from "./BlogPreview";
+import BlogLifecycleDialog from "./BlogLifecycleDialog";
+import { blogPublicationChecklist } from "../utils/publicationChecklist";
 import FloatingNotice from "@/components/ui/FloatingNotice";
 import {
   fingerprintBlog,
@@ -89,6 +91,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
   const [busy, setBusy] = useState(false);
   const [changeVersion, setChangeVersion] = useState(0);
   const [preview, setPreview] = useState(null);
+  const [lifecycleDialog, setLifecycleDialog] = useState(null);
   const [previewRevision, setPreviewRevision] = useState(null);
   const serverRevision = useRef(owner?.revision || null);
   const creationIntent = useRef(null);
@@ -492,10 +495,9 @@ function EditorControls({ owner, blockIds, returnTo }) {
         expectedRevision: serverRevision.current,
         signal: controller.signal,
       });
-      if (result.sections.length)
-        throw new Error(
-          "Section preview requires the supported section editor.",
-        );
+      if (result.sections.length !== sectionsRef.current.length ||
+          result.sections.some((section) => !sectionsRef.current.some((saved) => saved.id === section.id && saved.price_minor === section.price_minor)))
+        throw new Error("The preview does not match the saved sections.");
       if (revisionRef.current !== version)
         throw new Error("Draft changed while loading preview.");
       if (!controller.signal.aborted) {
@@ -514,9 +516,14 @@ function EditorControls({ owner, blockIds, returnTo }) {
   }
 
   async function changePublication() {
-    if (!owner || busy || serverState !== "Saved" || syncBlocked.current)
+    if (!owner || busy || pendingMutation.current || activeSave.current || hasUnsavedChanges.current || serverState !== "Saved" || syncBlocked.current)
       return;
     const unpublish = lifecycle === "published";
+    if (!unpublish && blogPublicationChecklist({ title, document: confirmedDocument.current, sections: sectionsRef.current, revision: serverRevision.current, previewRevision, saved: serverState === "Saved" && !hasUnsavedChanges.current, pending: pendingMutation.current || !!activeSave.current || submittingSection.current, blocked: syncBlocked.current, limits }).some((item) => !item.ok)) return;
+    if (!unpublish && sectionsRef.current.some((section) => !Number.isSafeInteger(section.price_minor) || section.price_minor <= 0 || (limits && (section.price_minor < limits.min || section.price_minor > limits.max)))) {
+      setError("Set a valid price for every premium section before publishing.");
+      return;
+    }
     if (!unpublish && previewRevision !== serverRevision.current) {
       setError("Open the current safe preview before publishing.");
       return;
@@ -528,14 +535,6 @@ function EditorControls({ owner, blockIds, returnTo }) {
       setError("Add some text before publishing.");
       return;
     }
-    if (
-      !window.confirm(
-        unpublish
-          ? "Unpublish this blog? Existing purchases remain accessible."
-          : "Publish this blog? After first publication, the text, metadata and section selections are frozen; prices may still be updated.",
-      )
-    )
-      return;
     const controller = new AbortController();
     mutationAbort.current = controller;
     pendingMutation.current = true;
@@ -547,11 +546,12 @@ function EditorControls({ owner, blockIds, returnTo }) {
       const session = await getCurrentUser({ signal: controller.signal });
       if (session.user.id !== user.id) throw new Error();
       const mutate = unpublish ? unpublishBlog : publishBlog;
-      await mutate(owner.id, {
+      const confirmed = await mutate(owner.id, {
         context: session.context,
         expectedRevision: serverRevision.current,
         signal: controller.signal,
       });
+      if (confirmed.status !== (unpublish ? "unpublished" : "published")) throw new Error("Unexpected lifecycle state.");
       if (!controller.signal.aborted) {
         completed = true;
         hasUnsavedChanges.current = false;
@@ -560,15 +560,24 @@ function EditorControls({ owner, blockIds, returnTo }) {
     } catch {
       if (!controller.signal.aborted) {
         syncBlocked.current = true;
+        setLifecycleDialog(null);
         setServerState("Sync required");
-        setError(
-          "The publication result could not be confirmed. Reopen this draft to check its status.",
-        );
+        try {
+          const session = await getCurrentUser({ signal: controller.signal });
+          if (session.user.id !== user.id) throw new Error("Session changed.");
+          const latest = await getOwnedBlog(owner.id, { context: session.context, signal: controller.signal });
+          if (controller.signal.aborted) return;
+          setError(latest.status === (unpublish ? "unpublished" : "published")
+            ? "The server confirms the requested publication state. Reopen the blog to continue."
+            : "The server reports a different publication state. Reopen the blog to review the latest revision before retrying.");
+        } catch {
+          if (!controller.signal.aborted) setError("The publication result could not be confirmed. Reopen this blog to check its status.");
+        }
       }
     } finally {
       pendingMutation.current = false;
       if (!controller.signal.aborted) {
-        if (!completed) editor.setEditable(!ownerFrozen);
+        if (!completed) editor.setEditable(!ownerFrozen && !syncBlocked.current);
         setBusy(false);
       }
     }
@@ -1148,11 +1157,12 @@ function EditorControls({ owner, blockIds, returnTo }) {
             >
               <Eye size={15} aria-hidden="true" /> Preview
             </button>
+            {lifecycle === "published" && <Link className="blog-action-secondary" href={`/content/${owner.id}`}>View publication</Link>}
             <button
               type="button"
               className="blog-action-primary"
-              disabled={busy || serverState !== "Saved"}
-              onClick={changePublication}
+              disabled={busy}
+              onClick={() => setLifecycleDialog(blogPublicationChecklist({ title, document: confirmedDocument.current, sections: sectionsRef.current, revision: serverRevision.current, previewRevision, saved: serverState === "Saved" && !hasUnsavedChanges.current, pending: busy || pendingMutation.current || !!activeSave.current || submittingSection.current, blocked: syncBlocked.current, limits }))}
             >
               <ArrowUpRight size={15} aria-hidden="true" />
               {lifecycle === "published"
@@ -1600,6 +1610,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
           </form>
         </dialog>
       )}
+      {lifecycleDialog && <BlogLifecycleDialog unpublish={lifecycle === "published"} busy={busy} canConfirm={serverState === "Saved"} onClose={() => setLifecycleDialog(null)} onConfirm={changePublication} checklist={lifecycleDialog} />}
       {preview && (
         <BlogPreview preview={preview} onClose={() => setPreview(null)} />
       )}

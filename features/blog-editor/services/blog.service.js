@@ -192,7 +192,10 @@ export async function getBlogPreview(
     rev !== expectedRevision ||
     !Array.isArray(data.blocks) ||
     !Array.isArray(data.sections) ||
-    data.sections.some((s) => s.kind !== "text" || s.access !== "locked")
+    typeof data.title !== "string" || typeof data.description !== "string" ||
+    typeof data.creator?.display_name !== "string" ||
+    data.sections.some((s) => !UUID.test(s.id || "") || s.kind !== "text" || s.access !== "locked" || s.currency !== "INR" || (s.price_minor !== null && (!Number.isSafeInteger(s.price_minor) || s.price_minor <= 0))) ||
+    new Set(data.sections.map((s) => s.id)).size !== data.sections.length
   )
     fail("The safe preview is unavailable or out of date.");
   const sectionIds = new Set(data.sections.map((section) => section.id));

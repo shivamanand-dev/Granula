@@ -521,13 +521,19 @@
 .blog-dialog-actions button:hover {
   background: var(--background-secondary);
 }
-.blog-dialog-actions button[type="submit"] {
+.blog-dialog-actions button[type="submit"],
+.blog-dialog-actions .blog-dialog-primary {
   border-color: var(--locked-content-border);
   background: var(--button-primary-background);
   color: var(--button-primary-text);
 }
-.blog-dialog-actions button[type="submit"]:hover {
+.blog-dialog-actions button[type="submit"]:hover:not(:disabled),
+.blog-dialog-actions .blog-dialog-primary:hover:not(:disabled) {
   background: var(--button-primary-background-hover);
+}
+.blog-dialog-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .blog-dialog .blog-dialog-error {
   color: var(--text-error);
@@ -574,3 +580,34 @@
     padding: 8px 16px;
   }
 }
+
+.blog-publication-checklist {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 20px 0;
+  list-style: none;
+}
+.blog-publication-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.blog-publication-checklist .is-complete {
+  color: var(--blog-guidance-text);
+  background: var(--blog-guidance-surface);
+  border-color: var(--blog-guidance-border);
+}
+.blog-publication-checklist .needs-attention {
+  color: var(--text-error);
+  background: var(--surface-error);
+  border-color: var(--border-error);
+}
+.blog-checklist-icon { display: flex; flex: none; margin-top: 2px; }
+.blog-checklist-copy { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.blog-checklist-copy strong { font-size: 11px; font-weight: 700; }

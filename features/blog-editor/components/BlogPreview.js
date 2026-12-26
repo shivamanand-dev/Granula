@@ -39,6 +39,7 @@ export default function BlogPreview({ preview, onClose }) {
       <div className="blog-preview-scroll">
         <article className="blog-preview-article">
           <h3>{preview.title}</h3>
+          <p>By {preview.creator.display_name}</p>
           {preview.description && (
             <p className="blog-preview-description">{preview.description}</p>
           )}
@@ -57,7 +58,7 @@ export default function BlogPreview({ preview, onClose }) {
                   {block.fragments.map((fragment, index) =>
                     fragment.kind === "locked" ? (
                       <span className="blog-preview-lock" key={index}>
-                        <LockKeyhole size={13} /> Locked section
+                        <LockKeyhole size={13} /> Locked section ? {(() => { const section = preview.sections.find((item) => item.id === fragment.section_id); return section.price_minor === null ? "Price not set" : formatPricePaise(section.price_minor); })()}
                       </span>
                     ) : (
                       fragment.runs.map((run, runIndex) => {

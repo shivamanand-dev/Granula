@@ -43,7 +43,7 @@ verified as safe. Phase 5.2D.1d must account for all shared save-coordinator
 entry points when coordinating this future guard with document and section
 mutations. Manual multilingual and mobile keyboard testing remains pending.
 
-## Phase 5.2D: stabilization in progress
+## Phase 5.2D: reduced MVP scope closed
 
 The deployed save failure has not been reproduced; its precise cause remains
 unknown. The confirmation path previously compared JSON property and section
@@ -55,8 +55,8 @@ for this fix: components/BlogEditor.js, utils/saveConfirmation.js and
 lint, production build and git diff --check passed. npm printed a PowerShell
 access warning while invoking lint and build, but both commands succeeded.
 
-The create, edit, save, section management and restore flows exist, but MVP
-closure has not been verified. In particular, removing monetization when an
+The project owner officially closed Phase 5.2D under the reduced MVP scope.
+The create, edit, save, section management and restore flows exist. In particular, removing monetization when an
 invalid pending edit prevents saving remains unresolved. IME membership can
 bypass intent verification; composition safety is not implemented. Manual
 browser testing must cover creation, formatting, saving, selection, pricing,
@@ -120,3 +120,77 @@ The project owner reported the following manual results:
 These results are owner-reported. They do not establish coverage of the other
 previously documented deferred scenarios, including IME and server-backed
 section history.
+
+
+## Phase 5.2E: integration status (in progress)
+
+| Item | Status |
+| --- | --- |
+| E-01 Contract and existing implementation review | Partial; further end-to-end verification needed |
+| E-02 Owner safe preview | Server projection supports locked sections; further integration verification needed |
+| E-03 Locked passage design | Basic existing presentation; shared polished component outstanding |
+| E-04 Publication validation | Current preview and section prices checked; complete checklist outstanding |
+| E-05 Publish and unpublish | Existing revision-aware requests; uncertain result requires reopen |
+| E-06 Republish | Existing lifecycle controls; recovery verification outstanding |
+| E-07 First-publication freeze | Existing editor guards; full entry-point audit outstanding |
+| E-08 Explore | Existing server-backed feed and public links |
+| E-09 Public blog reader | Existing safe fragment renderer; full integration audit outstanding |
+| E-10 Section access | Existing independent access and protected-content services |
+| E-11 Session isolation | Existing keyed reader and abort handling; further tests needed |
+| E-12 Payments | Purchase execution remains disabled |
+| E-13 Library | Existing entitlement recovery; full verification outstanding |
+| E-14 Automated verification | Existing fixture coverage; requested integration coverage incomplete |
+| E-15 Manual and backend verification | Not performed; owner verification pending |
+
+Changes: components/BlogEditor.js, components/BlogPreview.js,
+services/blog.service.js and tests/apiIntegration.test.js. Reuses the existing
+reader, section access, library and lifecycle services. Owner preview uses
+GET /studio/contents/{id}/preview/ and rejects stale revisions and malformed
+locked fragments. Public content and purchased sections use existing public
+detail and section access/content endpoints. The backend remains responsible
+for authorization and secure projection; no live backend behavior was verified.
+
+Remaining release limitations include unresolved premium membership and IME
+safety, incomplete lifecycle uncertainty recovery, and incomplete security
+and integration testing. Owner manual checks should cover the complete creator
+and reader workflows, stale revisions, multiple independently locked passages,
+session changes, and purchased content after unpublishing. Advanced editor
+features are post-MVP, not implemented; Phase 6 remains paused.
+
+## Phase 5.2E.1: lifecycle recovery work in progress
+
+The lifecycle handler now refuses submission during an active save or mutation,
+checks the returned lifecycle state, and refetches owner state after an
+uncertain outcome without retrying the write. It requires reopening before
+continuing and keeps editing disabled while synchronization is blocked. The
+existing secure preview, revision and price checks remain in place.
+
+This milestone is not complete: the dedicated publication checklist and dialog,
+in-place revision reconciliation, and requested lifecycle integration tests
+remain outstanding. IME and premium membership correctness remain unresolved;
+range validity alone does not establish membership intent. Manual verification
+must cover publish, unpublish, republish, stale revisions and uncertain network
+outcomes. No browser or live backend verification was performed. The existing
+132 non-browser tests and production build passed; lint and diff checks passed.
+
+## Phase 5.2E.1: reduced publication workflow
+
+The blog editor now presents a confirmation dialog with a readiness checklist
+for title, confirmed document and ranges, section prices, current secure
+preview, pending work and known sync conflicts. Confirmation rechecks those
+conditions and uses the existing lifecycle service. Unpublish also asks for
+confirmation. First-publication freeze is explained in the dialog. Successful
+lifecycle changes reload the owner page; uncertain results refetch owner state
+and require reopening without replaying the mutation. Advanced in-place
+reconciliation remains deferred.
+
+Files added: components/BlogLifecycleDialog.js, utils/publicationChecklist.js,
+and tests/publicationChecklist.test.js; components/BlogEditor.js was updated.
+The feature suite passed 134 tests; lint, production build and git diff --check
+passed. New tests cover readiness, free-only blogs, unpriced sections and stale
+previews. They do not mount the dialog or fully exercise lifecycle recovery,
+duplicate submissions or backend refresh behavior; those require further
+integration and owner manual verification. No browser or live backend tests were
+performed. IME and premium membership intent remain unresolved; valid ranges
+alone do not establish correct membership. This is not a claim of readiness for
+unrestricted production publication. AI, payments and Phase 6 remain paused.
