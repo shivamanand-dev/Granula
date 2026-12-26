@@ -21,6 +21,8 @@ import ImageCanvas from "./ImageCanvas";
 import BlurTools from "./BlurTools";
 import RegionSidebar from "./RegionSidebar";
 import DismissibleNotice from "./DismissibleNotice";
+import FloatingNotice from "@/components/ui/FloatingNotice";
+import DismissibleAlert from "@/components/ui/DismissibleAlert";
 import { initialHistory, regionHistory } from "../state/regions";
 import { validateFile } from "../state/validateFile";
 import { makeMaskedPreview } from "../utils/maskedPreview";
@@ -650,10 +652,7 @@ export default function ImageEditor() {
         </DismissibleNotice>
       )}
       {(recovery || recoveryError) && (
-        <div
-          className="image-preview-note image-upload-instruction"
-          role="status"
-        >
+        <DismissibleAlert key={recoveryError || recovery?.contentId || "uncertain-upload"} tone="warning">
           <Info size={17} aria-hidden="true" />
           <span>
             {recoveryError ||
@@ -689,16 +688,12 @@ export default function ImageEditor() {
           >
             Discard recovery
           </button>
-        </div>
+        </DismissibleAlert>
       )}
       {storageWarning && (
-        <div
-          className="image-preview-note image-upload-instruction"
-          role="status"
-        >
-          <Info size={17} aria-hidden="true" />
+        <FloatingNotice tone="warning" onDismiss={() => setStorageWarning("")}>
           {storageWarning}
-        </div>
+        </FloatingNotice>
       )}
       {preview && (
         <div className="image-preview-note">
@@ -800,9 +795,7 @@ export default function ImageEditor() {
         )}
       </main>
       {error && (
-        <p className="image-error" role="alert">
-          {error}
-        </p>
+        <FloatingNotice onDismiss={() => setError("")}>{error}</FloatingNotice>
       )}
       <footer className="image-status">
         <span>

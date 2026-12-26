@@ -114,9 +114,23 @@ export function validateDetail(data, contentId) {
   return data;
 }
 
+// Copy only the documented public fields into component state.
+export function publicBlogProjection(data) {
+  return {
+    id: data.id, type: data.type, title: data.title, description: data.description,
+    category: data.category, published_at: data.published_at,
+    creator: { id: data.creator.id, display_name: data.creator.display_name, bio: data.creator.bio },
+    sections: data.sections.map(({ id, kind, price_minor, currency, access }) => ({ id, kind, price_minor, currency, access })),
+    blocks: data.blocks.map(({ id, kind, fragments }) => ({ id, kind, fragments: fragments.map((fragment) => fragment.kind === "locked"
+      ? { kind: "locked", section_id: fragment.section_id }
+      : { kind: "free", runs: fragment.runs.map(({ text, marks }) => ({ text, marks: [...marks] })) }) })),
+  };
+}
+
 export async function getPublicContent(contentId, { signal } = {}) {
   const response = await apiRequest(`/content/${id(contentId)}`, { signal });
-  return validateDetail(response.data, contentId);
+  const data = validateDetail(response.data, contentId);
+  return data.type === "blog" ? publicBlogProjection(data) : data;
 }
 
 export async function getPublicImage(contentId, { signal } = {}) {

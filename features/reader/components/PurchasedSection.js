@@ -1,4 +1,5 @@
 "use client";
+import DismissibleAlert from "@/components/ui/DismissibleAlert";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
@@ -55,7 +56,7 @@ function Section({ sectionId, contentId, kind, userId }) {
         publication may no longer be public.
       </p>
       {error ? (
-        <p role="alert">
+        <DismissibleAlert key={error}>
           {error}{" "}
           <button
             onClick={() => {
@@ -65,7 +66,7 @@ function Section({ sectionId, contentId, kind, userId }) {
           >
             Retry
           </button>
-        </p>
+        </DismissibleAlert>
       ) : !data ? (
         <p role="status">Checking your access...</p>
       ) : data.url ? (

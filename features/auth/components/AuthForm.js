@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { BRAND } from "@/config/brand.config";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
+import FloatingNotice from "@/components/ui/FloatingNotice";
 import PasswordInput from "@/components/ui/PasswordInput";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -213,9 +214,9 @@ export default function AuthForm({ mode }) {
           {submitting ? "Submitting..." : ""}
         </div>
         {serverError && (
-          <div className="auth-server-error" role="alert">
+          <FloatingNotice onDismiss={() => setServerError("")}>
             {serverError}
-          </div>
+          </FloatingNotice>
         )}
         <Button
           type="submit"

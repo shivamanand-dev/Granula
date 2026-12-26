@@ -139,11 +139,12 @@ export async function getOwnerOriginal(
     );
   return response.data;
 }
-export async function listOwnedImages({ context, page = 1, signal } = {}) {
+export async function listOwnedImages({ context, page = 1, status = "all", signal } = {}) {
+  if (!["all", "draft", "published", "unpublished"].includes(status)) throw new ApiError("Invalid publication status.");
   if (!Number.isSafeInteger(page) || page < 1)
     throw new ApiError("Invalid page number.");
   const response = await apiRequest(
-    `/studio/contents?type=image&page=${page}`,
+    `/studio/contents?type=image&page=${page}${status === "all" ? "" : `&status=${status}`}`,
     { signal },
   );
   checkContext(response, context);

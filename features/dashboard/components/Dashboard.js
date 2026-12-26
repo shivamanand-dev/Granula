@@ -16,11 +16,12 @@ import { UUID } from "@/features/reader/services/content.service";
 import TrendChart from "./TrendChart";
 import { useAuth } from "@/hooks/useAuth";
 import { dashboardAccess } from "../utils/dashboardAccess";
+import DismissibleAlert from "@/components/ui/DismissibleAlert";
 
 const number = new Intl.NumberFormat("en-IN");
 function ErrorState({ message, retry }) {
   return (
-    <div className="dash-state dash-state-error" role="alert">
+    <DismissibleAlert key={message}>
       {message}{" "}
       <button type="button" onClick={retry}>
         Try again
@@ -31,7 +32,7 @@ function ErrorState({ message, retry }) {
           · <Link href="/login">Sign in</Link>
         </>
       )}
-    </div>
+    </DismissibleAlert>
   );
 }
 function Skeleton({ label }) {
@@ -172,7 +173,7 @@ function DateRange({ range, setRange }) {
           </button>
         </form>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <DismissibleAlert key={error}>{error}</DismissibleAlert>}
     </div>
   );
 }

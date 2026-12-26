@@ -92,16 +92,7 @@ export function PostCard({ post }) {
         className="explore-card-link"
         aria-label={`${isBlog ? "Read" : "View"} ${post.title}`}
       >
-        {isBlog ? (
-          <div
-            className="explore-card-media explore-media-placeholder"
-            aria-hidden="true"
-          >
-            <FileText size={28} />
-          </div>
-        ) : (
-          <SafePreview post={post} />
-        )}
+        {!isBlog && <SafePreview post={post} />}
         <div className="explore-card-body">
           <div className="explore-card-type">
             {isBlog ? (

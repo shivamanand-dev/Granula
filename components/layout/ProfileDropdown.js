@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
+import FloatingNotice from "@/components/ui/FloatingNotice";
 import {
   AnimatePresence,
   motion,
@@ -126,7 +127,7 @@ export default function ProfileDropdown({ user, open, onOpenChange }) {
             >
               {loggingOut ? "Logging out..." : "Log out"}
             </button>
-            {error && <p role="alert">{error}</p>}
+            {error && <FloatingNotice onDismiss={() => setError("")}>{error}</FloatingNotice>}
           </ProfileMenu>
         )}
       </AnimatePresence>

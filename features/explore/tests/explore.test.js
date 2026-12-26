@@ -155,3 +155,13 @@ test("aborted feed requests do not return stale results", async () => {
     globalThis.fetch = original;
   }
 });
+
+test("discovery discards unexpected private payload fields", async () => {
+  const original = globalThis.fetch;
+  const unsafe = structuredClone(page);
+  unsafe.results[0].document = { text: "private source" };
+  unsafe.results[0].creator.private = "private creator";
+  globalThis.fetch = async () => new Response(JSON.stringify(unsafe), { headers: { "Content-Type": "application/json" } });
+  try { assert.doesNotMatch(JSON.stringify(await listPublished({})), /private/); }
+  finally { globalThis.fetch = original; }
+});

@@ -4,9 +4,8 @@
 });
 
 export const CONTENT_TYPES = Object.freeze([
-  { id: "all", label: "All posts" },
-  { id: "blog", label: "Blogs" },
   { id: "image", label: "Images" },
+  { id: "blog", label: "Blogs" },
   { id: "video", label: "Videos", disabled: true },
   { id: "audio", label: "Audio", disabled: true },
 ]);

@@ -117,6 +117,9 @@
   --text-error: var(--color-error-ink);
   --surface-error: var(--color-error-surface);
   --border-error: var(--color-error-border);
+  --blog-guidance-surface: #e8f5ed;
+  --blog-guidance-border: #b6ddc4;
+  --blog-guidance-text: #28563a;
 }
 
 @theme inline {
