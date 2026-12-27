@@ -5,7 +5,8 @@ import Link from "next/link";
 import AIConfirmation from "@/features/wallet/AIConfirmation";
 import useAiReadiness from "@/features/wallet/useAiReadiness";
 import { reconcileAcceptedRecommendation } from "../utils/reconcileRecommendations";
-import { createAnalysisIntent, analyzeContent, analysisErrorMessage, validateSharedAnalysis, retireSettledAnalysis } from "@/features/wallet/ai.service";
+import { createReviewSession, dismissReviewItem, confirmReviewAcceptance } from "../utils/recommendationSession";
+import { createAnalysisIntent, analyzeContent, analysisErrorMessage, validateSharedAnalysis, retireSettledAnalysis, markAnalysisResponseHandled } from "@/features/wallet/ai.service";
 import {
   ArrowLeft,
   Hand,
@@ -92,6 +93,7 @@ export default function ServerImageEditor({ user, contentId }) {
   const [ai, setAi] = useState(false);
   const [aiConfirmation, setAiConfirmation] = useState(false);
   const [analysis, setAnalysis] = useState(null);
+  const [reviewSession, setReviewSession] = useState(null);
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisError, setAnalysisError] = useState("");
   const [analysisRateLimited, setAnalysisRateLimited] = useState(false);
@@ -167,6 +169,7 @@ export default function ServerImageEditor({ user, contentId }) {
     setAnalysisLoading(true);
     setAnalysisError("");
     setAnalysis(null);
+    setReviewSession(null);
     try {
       const intent = createAnalysisIntent({ contentId: content.id, revision: content.revision, userId: user.id, context: context.current });
       const result = await analyzeContent({ intent, content, limits: aiReadiness.limits, consent: true });
@@ -176,9 +179,12 @@ export default function ServerImageEditor({ user, contentId }) {
         snapshot.current?.revision === result.revision
       ) {
         setAnalysis(result);
+        setReviewSession(createReviewSession(result));
         if (result.outcome !== "insufficient_source") {
           try {
-            await retireSettledAnalysis({ storage: localStorage, userId: user.id, context: intent.context, responseHandled: true, verifySession: getCurrentUser, withLock: navigator.locks?.request ? (name, action) => navigator.locks.request(name, { mode: "exclusive" }, action) : undefined });
+            const withLock = navigator.locks?.request ? (name, action) => navigator.locks.request(name, { mode: "exclusive" }, action) : undefined;
+            await markAnalysisResponseHandled({ storage: localStorage, intent, withLock, verifySession: getCurrentUser });
+            await retireSettledAnalysis({ storage: localStorage, userId: user.id, context: intent.context, expectedIntent: intent, responseHandled: true, verifySession: getCurrentUser, withLock });
           } catch {
             if (mounted.current) setAnalysisError("Recommendations are ready. Billing is not yet confirmed; review wallet usage before another analysis.");
           }
@@ -272,9 +278,11 @@ export default function ServerImageEditor({ user, contentId }) {
       const confirmed = await persist((options) =>
         createSection(contentId, body, options), null, null, { kind: "create", body },
       );
-      if (!confirmed || !mounted.current) { setAnalysis(null); return; }
+      if (!confirmed || !mounted.current) { setAnalysis(null); if (mounted.current) setReviewSession((current) => current && ({ ...current, state: "failed" })); return; }
       const reconciled = reconcileAcceptedRecommendation(currentAnalysis, item, before, confirmed.next, confirmed.result.section?.id);
       setAnalysis(reconciled);
+      if (reconciled) setReviewSession((current) => confirmReviewAcceptance(current, item.id, reconciled.recommendations));
+      else setReviewSession((current) => current && ({ ...current, state: "failed" }));
       if (!reconciled) setAnalysisError("The saved image changed unexpectedly. Reload before reviewing suggestions.");
     } catch {
       setAnalysisError(
@@ -1276,6 +1284,8 @@ export default function ServerImageEditor({ user, contentId }) {
                 canAnalyze={canAnalyze && !analysisRateLimited}
                 loading={analysisLoading}
                 analysis={currentAnalysis}
+                reviewSession={reviewSession}
+                stale={!!analysis && !currentAnalysis}
                 selected={selectedAI}
                 onSelect={(id, adjusting) => {
                   if (adjusting)
@@ -1309,6 +1319,7 @@ export default function ServerImageEditor({ user, contentId }) {
                   setAdjustingAI(null);
                 }}
                 onDismiss={(id) => {
+                  setReviewSession((current) => dismissReviewItem(current, id));
                   setAnalysis(
                     (current) =>
                       current && {

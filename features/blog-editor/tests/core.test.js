@@ -399,3 +399,18 @@ test("suggested selections become confirmed marks sequentially while preserving 
   const { sameBlogContent } = await import("../utils/blogDocument.js");
   instance.getEditorState().read(() => { assert.equal($indexMonetization().size, 2); assert.equal(sameBlogContent($serializeBlogDocument(ids, undefined, new Set(sections.map((s) => s.id))), document), true); });
 });
+
+test("AI visual range maps UTF-16 offsets across DOM text nodes without editor updates", async () => {
+  const { recommendationDomRange, textOffsetPoint } = await import("../utils/recommendationHighlight.js");
+  const first = { data: "Hello " }, second = { data: "😀 bold" }, third = { data: "more words" };
+  assert.deepEqual(textOffsetPoint([first, second], 6, true), { node: second, offset: 0 });
+  assert.deepEqual(textOffsetPoint([first, second], 6, false), { node: first, offset: 6 });
+  const ids = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"];
+  const model = { blocks: [{ id: ids[0], kind: "paragraph", runs: [{ text: "Hello 😀 bold", marks: ["bold"] }] }, { id: ids[1], kind: "paragraph", runs: [{ text: "more words", marks: [] }] }] };
+  const elements = { a: [first, second], b: [third] };
+  const doc = { createTreeWalker(element) { let index = -1; return { currentNode: null, nextNode() { index++; this.currentNode = element[index]; return index < element.length; } }; }, createRange() { return { setStart(node, offset) { this.start = [node, offset]; }, setEnd(node, offset) { this.end = [node, offset]; } }; } };
+  const editor = { getRootElement: () => ({ ownerDocument: doc }), getElementByKey: (key) => elements[key] };
+  const result = recommendationDomRange(editor, new Map([["a", ids[0]], ["b", ids[1]]]), model, { start: { block_id: ids[0], offset_utf16: 6 }, end: { block_id: ids[1], offset_utf16: 4 } });
+  assert.deepEqual(result.start, [second, 0]); assert.deepEqual(result.end, [third, 4]);
+  assert.throws(() => recommendationDomRange(editor, new Map([["a", ids[0]], ["b", ids[1]]]), model, { start: { block_id: ids[0], offset_utf16: 7 }, end: { block_id: ids[1], offset_utf16: 4 } }));
+});

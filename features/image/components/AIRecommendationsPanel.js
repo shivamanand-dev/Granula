@@ -1,4 +1,6 @@
 "use client";
+import { CheckCircle } from "lucide-react";
+import { reviewStatus } from "../utils/recommendationSession";
 import DismissibleAlert from "@/components/ui/DismissibleAlert";
 
 import { useEffect, useState } from "react";
@@ -13,6 +15,8 @@ export default function AIRecommendationsPanel({
   canAnalyze,
   loading,
   analysis,
+  reviewSession,
+  stale,
   selected,
   onSelect,
   onAnalyze,
@@ -26,6 +30,7 @@ export default function AIRecommendationsPanel({
   error,
   onManual,
 }) {
+  const sessionStatus = reviewStatus(reviewSession, stale);
   const [consent, setConsent] = useState(false);
   const [editing, setEditing] = useState(null);
   const [names, setNames] = useState({});
@@ -149,23 +154,12 @@ export default function AIRecommendationsPanel({
               {error}
             </DismissibleAlert>
           )}
-          {analysis && (
-            <p role="status">
-              {analysis.recommendations.length} recommendations
-            </p>
-          )}
-          {analysis && analysis.recommendations.length === 0 && (
-            <div className="image-empty">
-              <p>No regions suggested</p>
-              <p>
-                AI couldn’t identify suitable regions. You can still choose
-                regions manually.
-              </p>
-              <button type="button" onClick={onManual}>
-                Use Manual Blur
-              </button>
-            </div>
-          )}
+          {reviewSession && <p role="status">{reviewSession.pendingIds.length} pending ? {reviewSession.acceptedIds.length} accepted ? {reviewSession.dismissedIds.length} dismissed ? {reviewSession.invalidatedIds.length} invalidated</p>}
+          {sessionStatus === "empty" && <div className="image-empty"><p>No regions suggested</p><p>AI couldn?t identify suitable regions. You can still choose regions manually.</p><button type="button" onClick={onManual}>Use Manual Blur</button></div>}
+          {sessionStatus === "insufficient_source" && <div className="image-empty"><p>Not enough source material</p><p>You can still select regions manually.</p></div>}
+          {["all-accepted", "all-dismissed", "mixed-review"].includes(sessionStatus) && <div className="image-ai-complete" role="status"><CheckCircle size={20} aria-hidden="true" /><div><strong>{sessionStatus === "all-accepted" ? "All recommendations accepted" : sessionStatus === "all-dismissed" ? "All recommendations dismissed" : "Recommendations reviewed"}</strong><p>{reviewSession.acceptedIds.length} accepted ? {reviewSession.pendingIds.length} remaining</p>{reviewSession.invalidatedIds.length > 0 && <p>{reviewSession.invalidatedIds.length} no longer compatible</p>}</div></div>}
+          {sessionStatus === "stale" && <p role="status">Suggestions are out of date because the saved image changed.</p>}
+          {sessionStatus === "failed" && <p role="status">The recommendation could not be confirmed. Review the saved image before continuing.</p>}
           {analysis?.recommendations.map((item) => (
             <article
               className={`image-ai-card ${selected === item.id ? "active" : ""}`}
@@ -242,10 +236,10 @@ export default function AIRecommendationsPanel({
                 >
                   Accept
                 </button>
-                <button type="button" onClick={() => adjust(item)}>
+                <button type="button" disabled={!canAnalyze || loading} onClick={() => adjust(item)}>
                   Adjust
                 </button>
-                <button type="button" onClick={() => onDismiss(item.id)}>
+                <button type="button" disabled={!canAnalyze || loading} onClick={() => onDismiss(item.id)}>
                   Dismiss
                 </button>
               </div>

@@ -53,7 +53,40 @@ export function readAnalysisIntent(storage, userId) {
   let value;
   try { value = JSON.parse(raw); } catch { throw new ApiError("The saved AI request cannot be verified.", { code: "INVALID_RESPONSE" }); }
   if (value.userId !== userId || !uuid.test(value.contentId || "") || !uuid.test(value.key || "") || !Number.isSafeInteger(value.revision) || value.revision < 1) throw new ApiError("The saved AI request cannot be verified.", { code: "INVALID_RESPONSE" });
-  return { userId, contentId: value.contentId, revision: value.revision, key: value.key };
+  if (value.responseHandled !== undefined && typeof value.responseHandled !== "boolean") throw new ApiError("The saved AI request cannot be verified.", { code: "INVALID_RESPONSE" });
+  return { userId, contentId: value.contentId, revision: value.revision, key: value.key, responseHandled: value.responseHandled === true };
+}
+// Retirement writes the permanent marker before removing the active record. If the
+// latter write was interrupted, finish it only while holding the account lock.
+function clearRetiredActiveIntent(storage, userId) {
+  const intent = readAnalysisIntent(storage, userId);
+  if (!intent) return null;
+  const marker = storage.getItem(`${OPERATION_PREFIX}retired:${userId}:${intent.key}`);
+  if (["settled-response-handled", "settled-response-lost", "pre-reservation"].includes(marker)) {
+    storage.removeItem(`${OPERATION_PREFIX}${userId}`);
+    return null;
+  }
+  return intent;
+}
+export async function recoverRetiredAnalysisIntent({ storage, userId, context, withLock, verifySession }) {
+  if (typeof withLock !== "function" || typeof verifySession !== "function") throw new ApiError("Safe recovery is unavailable.", { code: "AI_LOCK_UNAVAILABLE" });
+  return withLock(`granula-ai:${userId}`, async () => {
+    const session = await verifySession();
+    if (session.user?.id !== userId || session.context !== context) throw new ApiError("Your session changed.", { code: "AUTH_CONTEXT_CHANGED" });
+    return clearRetiredActiveIntent(storage, userId);
+  });
+}
+// Preserve the identity of the original analysis, independent of later section revisions.
+export async function markAnalysisResponseHandled({ storage, intent, withLock, verifySession }) {
+  if (!intent || typeof withLock !== "function" || typeof verifySession !== "function") throw new ApiError("Safe recovery is unavailable.", { code: "AI_LOCK_UNAVAILABLE" });
+  return withLock(`granula-ai:${intent.userId}`, async () => {
+    const session = await verifySession();
+    if (session.user?.id !== intent.userId || session.context !== intent.context) throw new ApiError("Your session changed.", { code: "AUTH_CONTEXT_CHANGED" });
+    const current = readAnalysisIntent(storage, intent.userId);
+    if (!current || current.key !== intent.key || current.contentId !== intent.contentId || current.revision !== intent.revision) throw new ApiError("The recorded request changed.", { code: "INVALID_STATE" });
+    storage.setItem(`${OPERATION_PREFIX}${intent.userId}`, JSON.stringify({ ...current, responseHandled: true }));
+    return current;
+  });
 }
 export async function reconcileAnalysisIntent(storage, userId, context, getUsage = getUsageByKey, signal) {
   const intent = readAnalysisIntent(storage, userId);
@@ -63,6 +96,8 @@ export async function reconcileAnalysisIntent(storage, userId, context, getUsage
   return { intent, usage };
 }
 export function analysisErrorMessage(problem) {
+  if (problem?.status === 401 || problem?.status === 403) return "Wallet access could not be verified. Restore your session and check again; the request remains recorded.";
+  if (problem?.status === 404) return "No matching usage record was returned. This does not confirm settlement; check the account and contact support if it remains missing.";
   const codes = [problem?.code, ...(Array.isArray(problem?.details) ? problem.details.map((item) => item.code) : [])];
   const messages = {
     INSUFFICIENT_CREDITS: "Not enough Granula Coins. Recharge is currently unavailable.",
@@ -74,6 +109,8 @@ export function analysisErrorMessage(problem) {
     AI_USAGE_PENDING: "AI usage is pending. Review wallet usage; do not submit again.",
     PROVIDER_TIMEOUT: "The provider timed out. The billing outcome may still be pending.",
     PROVIDER_OUTCOME_UNKNOWN: "The provider outcome is unknown. Review wallet usage before continuing.",
+    INVALID_RESPONSE: "The wallet response could not be verified. Keep the request recorded and contact support.",
+    AUTH_CONTEXT_CHANGED: "Your session changed. Sign in again before checking this request.",
     AI_SETTLEMENT_PENDING: "Billing settlement is pending. Review wallet usage before continuing.",
   };
   return codes.slice().reverse().map((code) => messages[code]).find(Boolean) || "Analysis could not be confirmed. Review wallet usage before continuing.";
@@ -93,6 +130,7 @@ async function dispatchAnalysisWithTransport({ intent, content, limits, csrf, st
   const session = await verifySession();
   if (session.user?.id !== intent.userId || session.context !== intent.context) throw new ApiError("Your session changed.", { code: "AUTH_CONTEXT_CHANGED" });
   const prepared = buildSharedAnalysisRequest(intent, csrf);
+  clearRetiredActiveIntent(storage, intent.userId);
   storeAnalysisIntent(storage, intent);
   try {
     const response = await request(prepared.path, prepared.options);
@@ -137,19 +175,21 @@ export async function pollAnalysisRecovery({ lookup, signal, onUpdate = () => {}
     try { await sleep(delay, signal); } catch { return; }
   }
 }
-export async function retireSettledAnalysis({ storage, userId, context, withLock, verifySession, getUsage = getUsageByKey, refresh = getWallet, responseLost, responseHandled }) {
+export async function retireSettledAnalysis({ storage, userId, context, withLock, verifySession, getUsage = getUsageByKey, refresh = getWallet, responseLost, responseHandled, expectedIntent }) {
   if ((responseLost !== true && responseHandled !== true) || typeof withLock !== "function") throw new ApiError("Confirm the response is unavailable and retry with cross-tab coordination.", { code: "AI_LOCK_UNAVAILABLE" });
   return withLock(`granula-ai:${userId}`, async () => {
     const session = await verifySession();
     if (session.user?.id !== userId || session.context !== context) throw new ApiError("Your session changed.", { code: "AUTH_CONTEXT_CHANGED" });
+    const original = readAnalysisIntent(storage, userId);
+    if (expectedIntent && (!original || original.key !== expectedIntent.key || original.contentId !== expectedIntent.contentId || original.revision !== expectedIntent.revision)) throw new ApiError("The recorded request changed.", { code: "INVALID_STATE" });
     const result = await reconcileAnalysisIntent(storage, userId, context, getUsage);
-    if (!result || result.usage.status !== "settled" || !Number.isSafeInteger(result.usage.charge_gc) || result.usage.charge_gc < 0) throw new ApiError("Billing is not confirmed settled.", { code: "AI_USAGE_PENDING" });
+    if (!result || (responseHandled === true && !result.intent.responseHandled) || result.usage.status !== "settled" || !Number.isSafeInteger(result.usage.charge_gc) || result.usage.charge_gc < 0) throw new ApiError("Billing is not confirmed settled.", { code: "AI_USAGE_PENDING" });
     const refreshed = await Promise.allSettled(["summary", "usage", "ledger"].map((kind) => refresh(kind, { context })));
     if (refreshed.some((entry) => entry.status !== "fulfilled")) throw new ApiError("Wallet refresh failed; the request remains recorded.", { code: "AI_USAGE_PENDING" });
     const current = await verifySession();
     if (current.user?.id !== userId || current.context !== context) throw new ApiError("Your session changed.", { code: "AUTH_CONTEXT_CHANGED" });
     const intent = readAnalysisIntent(storage, userId);
-    if (!intent || intent.key !== result.intent.key) throw new ApiError("The recorded request changed.", { code: "INVALID_STATE" });
+    if (!intent || intent.key !== result.intent.key || intent.contentId !== result.intent.contentId || intent.revision !== result.intent.revision) throw new ApiError("The recorded request changed.", { code: "INVALID_STATE" });
     storage.setItem(`${OPERATION_PREFIX}retired:${userId}:${intent.key}`, responseHandled ? "settled-response-handled" : "settled-response-lost");
     storage.removeItem(`${OPERATION_PREFIX}${userId}`);
     if (typeof window !== "undefined") window.dispatchEvent(new Event("granula:wallet-refresh"));

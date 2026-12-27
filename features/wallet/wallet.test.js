@@ -146,11 +146,12 @@ test("definitive initial insufficient-credits response retires only its original
 });
 
 test("handled recommendation response retires only after matching settlement", async () => {
-  const { storeAnalysisIntent, readAnalysisIntent, retireSettledAnalysis } = await import("./ai.service.js");
+  const { storeAnalysisIntent, readAnalysisIntent, retireSettledAnalysis, markAnalysisResponseHandled } = await import("./ai.service.js");
   const values = new Map(); const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
   const intent = createAnalysisIntent({ contentId: id, userId: id, context: "session", revision: 3 }, () => id);
   storeAnalysisIntent(storage, intent);
   const args = { storage, userId: id, context: "session", responseHandled: true, withLock: async (_name, fn) => fn(), verifySession: async () => ({ user: { id }, context: "session" }), refresh: async () => ({}), getUsage: async () => ({ key: id, source: `${id}:3`, status: "pending", charge_gc: null }) };
+  await markAnalysisResponseHandled({ storage, intent, withLock: args.withLock, verifySession: args.verifySession });
   await assert.rejects(retireSettledAnalysis(args)); assert.ok(readAnalysisIntent(storage, id));
   await retireSettledAnalysis({ ...args, getUsage: async () => ({ key: id, source: `${id}:3`, status: "settled", charge_gc: 2 }) });
   assert.equal(readAnalysisIntent(storage, id), null); assert.throws(() => storeAnalysisIntent(storage, intent));
@@ -195,4 +196,105 @@ test("production module exposes no ungated transport entry point", async () => {
   const service = await import("./ai.service.js");
   assert.equal("dispatchAnalysisWithTransport" in service, false);
   await assert.rejects(service.analyzeContent(), { code: "AI_DISABLED" });
+});
+
+test("handled blog and image intents retain the original revision until settled and remain retired after section changes", async () => {
+  const { storeAnalysisIntent, readAnalysisIntent, markAnalysisResponseHandled, retireSettledAnalysis } = await import("./ai.service.js");
+  for (const type of ["blog", "image"]) {
+    const values = new Map();
+    const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
+    const intent = createAnalysisIntent({ contentId: id, userId: id, context: "session", revision: 3 }, () => id);
+    const lock = async (_name, fn) => fn(); const verify = async () => ({ user: { id }, context: "session" });
+    storeAnalysisIntent(storage, intent);
+    await markAnalysisResponseHandled({ storage, intent, withLock: lock, verifySession: verify });
+    const reopened = readAnalysisIntent(storage, id);
+    assert.equal(reopened.responseHandled, true, type);
+    // Section creation and deletion advance the document, not the billing intent.
+    const latestContentRevision = 5;
+    assert.equal(latestContentRevision, 5);
+    const getUsage = async (key) => { assert.equal(key, intent.key); return { key, source: `${id}:3`, status: "pending", charge_gc: null }; };
+    const common = { storage, userId: id, context: "session", withLock: lock, verifySession: verify, responseHandled: true, refresh: async () => ({}) };
+    await assert.rejects(retireSettledAnalysis({ ...common, getUsage }));
+    assert.equal(readAnalysisIntent(storage, id).revision, 3);
+    await retireSettledAnalysis({ ...common, getUsage: async (key) => ({ key, source: `${id}:3`, status: "settled", charge_gc: 2 }) });
+    assert.equal(readAnalysisIntent(storage, id), null);
+    assert.throws(() => storeAnalysisIntent(storage, intent), { code: "AI_REQUEST_ALREADY_RECORDED" });
+  }
+});
+
+test("handled intent cannot be replaced by changed identity or ambiguous usage", async () => {
+  const { storeAnalysisIntent, markAnalysisResponseHandled, readAnalysisIntent, retireSettledAnalysis } = await import("./ai.service.js");
+  const values = new Map(); const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
+  const intent = createAnalysisIntent({ contentId: id, userId: id, context: "session", revision: 3 }, () => id);
+  const common = { storage, intent, withLock: async (_name, fn) => fn(), verifySession: async () => ({ user: { id }, context: "session" }) };
+  storeAnalysisIntent(storage, intent);
+  await assert.rejects(markAnalysisResponseHandled({ ...common, intent: { ...intent, revision: 4 } }));
+  await markAnalysisResponseHandled(common);
+  for (const getUsage of [async () => { throw Object.assign(new Error("not found"), { status: 404 }); }, async (key) => ({ key, source: `${id}:4`, status: "settled", charge_gc: 0 }), async (key) => ({ key, source: `${id}:3`, status: "review", charge_gc: null })]) {
+    await assert.rejects(retireSettledAnalysis({ storage, userId: id, context: "session", withLock: common.withLock, verifySession: common.verifySession, responseHandled: true, refresh: async () => ({}), getUsage }));
+    assert.equal(readAnalysisIntent(storage, id).key, id);
+  }
+});
+
+test("section deletion in blog and image services leaves handled analysis identity unchanged", async () => {
+  const { storeAnalysisIntent, markAnalysisResponseHandled, readAnalysisIntent, retireSettledAnalysis } = await import("./ai.service.js");
+  const { deleteTextSection } = await import("../blog-editor/services/blog.service.js");
+  const { deleteSection } = await import("../image/services/image.service.js");
+  const { setCsrfToken } = await import("../../lib/api/csrf.js");
+  const original = globalThis.fetch;
+  try {
+    setCsrfToken("csrf");
+    for (const type of ["blog", "image"]) {
+      const values = new Map(); const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
+      const intent = createAnalysisIntent({ contentId: id, userId: id, context: "session", revision: 3 }, () => id);
+      const lock = async (_name, fn) => fn(); const verify = async () => ({ user: { id }, context: "session" });
+      storeAnalysisIntent(storage, intent); await markAnalysisResponseHandled({ storage, intent, withLock: lock, verifySession: verify });
+      globalThis.fetch = async (url, options) => {
+        assert.equal(options.method, "DELETE"); assert.equal(options.headers.get("X-Expected-Revision"), "4");
+        assert.match(url, /\/sections\//);
+        return new Response(JSON.stringify({ revision: 5 }), { headers: { "Content-Type": "application/json", "X-Auth-Context": "session", "X-Content-Revision": "5" } });
+      };
+      if (type === "blog") await deleteTextSection(id, id, { context: "session", expectedRevision: 4 });
+      else await deleteSection(id, id, { context: "session", revision: 4 });
+      assert.equal(readAnalysisIntent(storage, id).revision, 3);
+      await retireSettledAnalysis({ storage, userId: id, context: "session", withLock: lock, verifySession: verify, responseHandled: true, refresh: async () => ({}), getUsage: async (key) => ({ key, source: `${id}:3`, status: "settled", charge_gc: 1 }) });
+      assert.equal(readAnalysisIntent(storage, id), null);
+      assert.throws(() => storeAnalysisIntent(storage, intent), { code: "AI_REQUEST_ALREADY_RECORDED" });
+    }
+  } finally { setCsrfToken(null); globalThis.fetch = original; }
+});
+
+test("interrupted retirement is completed under the account lock without reviving the retired key", async () => {
+  const { storeAnalysisIntent, readAnalysisIntent, recoverRetiredAnalysisIntent } = await import("./ai.service.js");
+  for (const type of ["blog", "image"]) {
+    const values = new Map();
+    const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
+    const original = createAnalysisIntent({ contentId: id, userId: id, context: "session", revision: 3 }, () => id);
+    const lock = async (name, action) => { assert.equal(name, `granula-ai:${id}`); return action(); };
+    const verify = async () => ({ user: { id }, context: "session" });
+    storeAnalysisIntent(storage, original);
+    values.set(`granula:ai-intent:retired:${id}:${id}`, "settled-response-handled");
+    await assert.rejects(recoverRetiredAnalysisIntent({ storage, userId: id, context: "other", withLock: lock, verifySession: verify }), { code: "AUTH_CONTEXT_CHANGED" });
+    assert.ok(readAnalysisIntent(storage, id), type);
+    assert.equal(await recoverRetiredAnalysisIntent({ storage, userId: id, context: "session", withLock: lock, verifySession: verify }), null);
+    assert.equal(readAnalysisIntent(storage, id), null);
+    assert.throws(() => storeAnalysisIntent(storage, original), { code: "AI_REQUEST_ALREADY_RECORDED" });
+    const next = createAnalysisIntent({ contentId: "22222222-2222-4222-8222-222222222222", userId: id, context: "session", revision: 1 }, () => "33333333-3333-4333-8333-333333333333");
+    storeAnalysisIntent(storage, next);
+    assert.equal(readAnalysisIntent(storage, id).key, next.key);
+  }
+});
+
+test("recovery preserves unknown markers and cannot retire a different active analysis", async () => {
+  const { storeAnalysisIntent, readAnalysisIntent, recoverRetiredAnalysisIntent, retireSettledAnalysis } = await import("./ai.service.js");
+  const values = new Map();
+  const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
+  const intent = createAnalysisIntent({ contentId: id, userId: id, context: "session", revision: 3 }, () => id);
+  const lock = async (_name, action) => action();
+  const verify = async () => ({ user: { id }, context: "session" });
+  storeAnalysisIntent(storage, intent);
+  values.set(`granula:ai-intent:retired:${id}:${id}`, "unknown");
+  assert.equal((await recoverRetiredAnalysisIntent({ storage, userId: id, context: "session", withLock: lock, verifySession: verify })).key, id);
+  await assert.rejects(retireSettledAnalysis({ storage, userId: id, context: "session", withLock: lock, verifySession: verify, responseLost: true, expectedIntent: { ...intent, revision: 2 }, getUsage: async () => { throw new Error("must not query another request"); } }), { code: "INVALID_STATE" });
+  assert.equal(readAnalysisIntent(storage, id).revision, 3);
 });

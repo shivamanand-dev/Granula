@@ -629,3 +629,13 @@
   box-shadow: 0 4px 14px var(--shadow-insight);
 }
 @media (prefers-reduced-motion: reduce) { .blog-toolbar .blog-ai-monetize { transition: none; } }
+/* AI passage accents are browser-only paint and do not change Lexical nodes. */
+::highlight(blog-ai-suggestions) { background-color: var(--blog-ai-suggestion); }
+::highlight(blog-ai-active) { background-color: var(--blog-ai-suggestion-active); }
+.blog-ai-results .blog-ai-card { border-color: var(--blog-ai-suggestion-active); background: var(--blog-ai-suggestion); }
+.blog-ai-results .blog-ai-card.is-active { background: var(--blog-ai-suggestion-active); box-shadow: 0 3px 14px var(--shadow-insight); }
+.blog-ai-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; color: var(--text-secondary); font-size: 11px; }
+.blog-ai-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.blog-ai-legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; }
+.blog-ai-swatch { background: var(--blog-ai-suggestion-active); }
+.blog-premium-swatch { background: var(--text-lock); }

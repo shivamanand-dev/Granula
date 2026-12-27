@@ -8,5 +8,5 @@ export function reconcileAcceptedRecommendation(analysis, accepted, before, afte
   if (added.length !== 1 || !confirmedSectionId || added[0].id !== confirmedSectionId || added[0].price_minor !== accepted.suggested_price_minor || !sameRect(added[0].selection?.rect, accepted.selection.rect)) return null;
   const regions = after.sections.map((section) => ({ localId: section.id, selection: section.selection }));
   const remaining = analysis.recommendations.filter((item) => item.id !== accepted.id && allowedRect(item.selection.rect, regions, after.image));
-  return { ...analysis, revision: after.revision, outcome: remaining.length ? "recommended" : "empty", recommendations: remaining };
+  return { ...analysis, revision: after.revision, recommendations: remaining };
 }

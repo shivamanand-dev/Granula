@@ -865,3 +865,6 @@
     transition: none;
   }
 }
+.image-ai-complete { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0; padding: 14px; border: 1px solid var(--blog-guidance-border); border-radius: 12px; background: var(--blog-guidance-surface); color: var(--blog-guidance-text); }
+.image-ai-complete svg { flex: none; }
+.image-ai-complete p { margin: 5px 0 0; color: inherit; }
