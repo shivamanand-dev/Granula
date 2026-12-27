@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import AIConfirmation from "@/features/wallet/AIConfirmation";
+import useAiReadiness from "@/features/wallet/useAiReadiness";
+import { reconcileAcceptedRecommendation } from "../utils/reconcileRecommendations";
+import { createAnalysisIntent, analyzeContent, analysisErrorMessage, validateSharedAnalysis, retireSettledAnalysis } from "@/features/wallet/ai.service";
 import {
   ArrowLeft,
   Hand,
@@ -51,13 +55,10 @@ import BlurTools from "./BlurTools";
 import RegionSidebar from "./RegionSidebar";
 import AIRecommendationsPanel from "./AIRecommendationsPanel";
 import {
-  AI_READINESS,
   aiAvailable,
-  analyzeImage,
 } from "../services/aiAnalysis.service";
 import {
   recommendationSectionPayload,
-  validateAnalysis,
 } from "../utils/recommendationValidation";
 
 function Tool({ label, icon: Icon, disabled, active, onClick }) {
@@ -89,6 +90,7 @@ export default function ServerImageEditor({ user, contentId }) {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [sidebar, setSidebar] = useState(true);
   const [ai, setAi] = useState(false);
+  const [aiConfirmation, setAiConfirmation] = useState(false);
   const [analysis, setAnalysis] = useState(null);
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisError, setAnalysisError] = useState("");
@@ -131,13 +133,16 @@ export default function ServerImageEditor({ user, contentId }) {
     }).geometry;
   const currentAnalysis =
     analysis?.revision === content?.revision ? analysis : null;
-  const aiReady = aiAvailable();
+  const aiReadiness = useAiReadiness();
+  const aiReady = aiAvailable(aiReadiness);
   const canAnalyze =
     !!source &&
     !!content &&
     geometryEditable &&
     status === "Saved" &&
     !busy &&
+    !conflict &&
+    !pendingRegionInput &&
     !preview;
 
   useEffect(
@@ -163,18 +168,22 @@ export default function ServerImageEditor({ user, contentId }) {
     setAnalysisError("");
     setAnalysis(null);
     try {
-      const result = await analyzeImage({
-        content,
-        context: context.current,
-        userId: user.id,
-        signal: abort.signal,
-      });
+      const intent = createAnalysisIntent({ contentId: content.id, revision: content.revision, userId: user.id, context: context.current });
+      const result = await analyzeContent({ intent, content, limits: aiReadiness.limits, consent: true });
       if (
         !abort.signal.aborted &&
         mounted.current &&
         snapshot.current?.revision === result.revision
-      )
+      ) {
         setAnalysis(result);
+        if (result.outcome !== "insufficient_source") {
+          try {
+            await retireSettledAnalysis({ storage: localStorage, userId: user.id, context: intent.context, responseHandled: true, verifySession: getCurrentUser, withLock: navigator.locks?.request ? (name, action) => navigator.locks.request(name, { mode: "exclusive" }, action) : undefined });
+          } catch {
+            if (mounted.current) setAnalysisError("Recommendations are ready. Billing is not yet confirmed; review wallet usage before another analysis.");
+          }
+        }
+      }
     } catch (problem) {
       if (mounted.current && !abort.signal.aborted) {
         if (problem.status === 401 || problem.code === "AUTH_CONTEXT_CHANGED") {
@@ -216,7 +225,7 @@ export default function ServerImageEditor({ user, contentId }) {
             );
           } else
             setAnalysisError(
-              "AI couldn't analyze this image. You can try again or select regions manually.",
+              analysisErrorMessage(problem),
             );
         }
       }
@@ -241,10 +250,10 @@ export default function ServerImageEditor({ user, contentId }) {
           : item,
       ),
     };
-    validateAnalysis(next, content, AI_READINESS.limits);
+    validateSharedAnalysis(next, content, aiReadiness.limits);
     setAnalysis(next);
   }
-  function acceptRecommendation(item) {
+  async function acceptRecommendation(item, name) {
     if (
       !aiReady ||
       !canAnalyze ||
@@ -253,14 +262,20 @@ export default function ServerImageEditor({ user, contentId }) {
     )
       return;
     try {
-      validateAnalysis(
-        { ...currentAnalysis, recommendations: [item] },
+      validateSharedAnalysis(
+        { ...currentAnalysis, outcome: "recommended", recommendations: [item] },
         snapshot.current,
-        AI_READINESS.limits,
+        aiReadiness.limits,
       );
-      persist((options) =>
-        createSection(contentId, recommendationSectionPayload(item), options),
+      const before = snapshot.current;
+      const body = recommendationSectionPayload(item, name);
+      const confirmed = await persist((options) =>
+        createSection(contentId, body, options), null, null, { kind: "create", body },
       );
+      if (!confirmed || !mounted.current) { setAnalysis(null); return; }
+      const reconciled = reconcileAcceptedRecommendation(currentAnalysis, item, before, confirmed.next, confirmed.result.section?.id);
+      setAnalysis(reconciled);
+      if (!reconciled) setAnalysisError("The saved image changed unexpectedly. Reload before reviewing suggestions.");
     } catch {
       setAnalysisError(
         "This recommendation is invalid or overlaps an existing region. Adjust it before accepting.",
@@ -473,7 +488,7 @@ export default function ServerImageEditor({ user, contentId }) {
               : "The server confirmed this image is unpublished.",
           );
         }
-        return true;
+        return { next, result };
       } catch (problem) {
         if (!isCurrent()) return;
         if (
@@ -1079,6 +1094,7 @@ export default function ServerImageEditor({ user, contentId }) {
           }}
         />
         <i />
+        <button type="button" className="image-blur-tool" onClick={() => setAiConfirmation(true)}>AI pricing</button>
         <BlurTools
           aiUnavailable={!aiReady}
           manualActive={tool === "lock"}
@@ -1271,7 +1287,7 @@ export default function ServerImageEditor({ user, contentId }) {
                   setAdjustingAI(adjusting ? id : null);
                   setTool("select");
                 }}
-                onAnalyze={startAnalysis}
+                onAnalyze={() => setAiConfirmation(true)}
                 onCancel={() => {
                   analysisController.current?.abort();
                   setAnalysisLoading(false);
@@ -1373,6 +1389,7 @@ export default function ServerImageEditor({ user, contentId }) {
           />
         )}
       </main>
+      {aiConfirmation && <AIConfirmation key={`${content?.id}:${content?.revision}:${user.id}`} canGenerate={aiReady && canAnalyze && !analysisLoading} onClose={() => setAiConfirmation(false)} onConfirm={() => { setAiConfirmation(false); startAnalysis(); }} />}
       {lifecycleAction && content && (
         <LifecycleDialog
           action={lifecycleAction}

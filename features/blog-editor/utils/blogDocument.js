@@ -140,3 +140,20 @@ export function validateSectionRanges(document, sections) {
   }
   return sections;
 }
+
+// Section marks may split equivalent formatting runs without changing the article.
+export function sameBlogContent(a, b) {
+  try {
+    const normalize = (document) => validateDocument(document).blocks.map((block) => {
+      const runs = [];
+      for (const run of block.runs) {
+        const marks = [...run.marks].sort();
+        const previous = runs.at(-1);
+        if (previous && JSON.stringify(previous.marks) === JSON.stringify(marks)) previous.text += run.text;
+        else runs.push({ text: run.text, marks });
+      }
+      return { id: block.id, kind: block.kind, runs };
+    });
+    return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
+  } catch { return false; }
+}

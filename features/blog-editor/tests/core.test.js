@@ -365,3 +365,37 @@ test("formatting selected premium text preserves its annotation", () => {
     );
   });
 });
+
+test("AI passage location selects formatted cross-paragraph UTF-16 ranges without editing text", async () => {
+  const { $selectTextRange, $selectionToTextRange } = await import("../utils/selectionRange.js");
+  const { $serializeBlogDocument } = await import("../utils/lexicalDocument.js");
+  const instance = editor();
+  documentWithParagraphs(instance, ["First bold words", "Second three words"]);
+  const ids = new Map(); const blockIds = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"];
+  instance.update(() => { const blocks = $getRoot().getChildren(); blocks[0].getFirstChild().toggleFormat("bold"); blocks.forEach((block, index) => ids.set(block.getKey(), blockIds[index])); }, { discrete: true });
+  const document = instance.getEditorState().read(() => $serializeBlogDocument(ids));
+  const range = { start: { block_id: blockIds[0], offset_utf16: 6 }, end: { block_id: blockIds[1], offset_utf16: 12 } };
+  instance.update(() => { const selection = $selectTextRange(document, range, ids); assert.deepEqual($selectionToTextRange(selection, document, ids), range); }, { discrete: true });
+  assert.deepEqual(instance.getEditorState().read(() => $serializeBlogDocument(ids)), document);
+  assert.throws(() => instance.update(() => $selectTextRange(document, range, ids, [{ selection: { kind: "text", range } }]), { discrete: true }));
+});
+
+test("suggested selections become confirmed marks sequentially while preserving remaining text", async () => {
+  const { $selectTextRange, $captureSelectionIntent } = await import("../utils/selectionRange.js");
+  const { $serializeBlogDocument } = await import("../utils/lexicalDocument.js");
+  const { applyConfirmedSectionHighlight } = await import("../utils/confirmedSection.js");
+  const instance = editor(); documentWithParagraphs(instance, ["one two three four five six seven eight"]);
+  const ids = new Map(), block = "00000000-0000-4000-8000-000000000001";
+  instance.getEditorState().read(() => ids.set($getRoot().getFirstChild().getKey(), block));
+  const document = instance.getEditorState().read(() => $serializeBlogDocument(ids));
+  const ranges = [[0, 13], [14, 27]].map(([start, end]) => ({ start: { block_id: block, offset_utf16: start }, end: { block_id: block, offset_utf16: end } }));
+  let sections = [];
+  for (let index = 0; index < ranges.length; index++) {
+    let intent;
+    instance.update(() => { const selection = $selectTextRange(document, ranges[index], ids, sections); intent = $captureSelectionIntent(selection, document, ids, sections, index); }, { discrete: true });
+    const section = { id: `00000000-0000-4000-8000-00000000000${index + 2}`, selection: { kind: "text", range: ranges[index] }, price_minor: 500, currency: "INR" };
+    sections = applyConfirmedSectionHighlight(instance, { section, intent, document, sections, blockIds: ids });
+  }
+  const { sameBlogContent } = await import("../utils/blogDocument.js");
+  instance.getEditorState().read(() => { assert.equal($indexMonetization().size, 2); assert.equal(sameBlogContent($serializeBlogDocument(ids, undefined, new Set(sections.map((s) => s.id))), document), true); });
+});

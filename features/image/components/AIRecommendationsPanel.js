@@ -28,6 +28,7 @@ export default function AIRecommendationsPanel({
 }) {
   const [consent, setConsent] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [names, setNames] = useState({});
   const [inputError, setInputError] = useState("");
   useEffect(() => {
     let active = true;
@@ -230,11 +231,14 @@ export default function AIRecommendationsPanel({
                   </button>
                 </div>
               )}
+              <label>Section name
+                <input maxLength={100} value={names[item.id] ?? item.description.slice(0, 100)} onChange={(event) => setNames((current) => ({ ...current, [item.id]: event.target.value }))} />
+              </label>
               <div className="image-ai-actions">
                 <button
                   type="button"
-                  disabled={!canAnalyze || loading || editing?.id === item.id}
-                  onClick={() => onAccept(item)}
+                  disabled={!canAnalyze || loading || editing?.id === item.id || !(names[item.id] ?? item.description.slice(0, 100)).trim()}
+                  onClick={() => onAccept(item, (names[item.id] ?? item.description.slice(0, 100)).trim())}
                 >
                   Accept
                 </button>

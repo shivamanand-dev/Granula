@@ -130,6 +130,7 @@ export async function createTextSection(id, body, options) {
     !sameTextSelection(section.selection, body.selection) ||
     section.currency !== "INR" ||
     section.price_minor !== body.price_minor ||
+    (body.name !== undefined && section.name !== body.name) ||
     data.revision <= options.expectedRevision
   )
     fail("The server returned an inconsistent premium section.");

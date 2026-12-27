@@ -611,3 +611,21 @@
 .blog-checklist-icon { display: flex; flex: none; margin-top: 2px; }
 .blog-checklist-copy { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
 .blog-checklist-copy strong { font-size: 11px; font-weight: 700; }
+.blog-toolbar .blog-ai-monetize {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--locked-content-border);
+  background: var(--gradient-creator-surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+.blog-toolbar .blog-ai-monetize svg { color: var(--brand-primary); }
+.blog-toolbar .blog-ai-monetize:hover:not(:disabled) {
+  background: var(--gradient-closing-surface);
+  border-color: var(--brand-secondary);
+  box-shadow: 0 4px 14px var(--shadow-insight);
+}
+@media (prefers-reduced-motion: reduce) { .blog-toolbar .blog-ai-monetize { transition: none; } }

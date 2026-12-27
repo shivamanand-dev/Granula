@@ -265,3 +265,13 @@ test("public blog projection excludes unexpected private fields at every level",
   assert.doesNotMatch(JSON.stringify(projected), /private/);
   assert.deepEqual(projected.blocks[0].fragments.map((fragment) => fragment.kind), blog.blocks[0].fragments.map((fragment) => fragment.kind));
 });
+
+test("public blog rejects repeated block IDs and duplicate section tokens in a block", () => {
+  const duplicateBlock = structuredClone(blog);
+  duplicateBlock.blocks.push(structuredClone(duplicateBlock.blocks[0]));
+  assert.throws(() => validateDetail(duplicateBlock, blog.id));
+  const duplicateToken = structuredClone(blog);
+  const block = duplicateToken.blocks.find((entry) => entry.fragments.some((fragment) => fragment.kind === "locked"));
+  block.fragments.push(structuredClone(block.fragments.find((fragment) => fragment.kind === "locked")));
+  assert.throws(() => validateDetail(duplicateToken, blog.id));
+});

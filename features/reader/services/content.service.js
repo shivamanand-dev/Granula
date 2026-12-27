@@ -1,3 +1,4 @@
+import { matchesApiPath } from "../../../lib/api/mediaPath.js";
 import { apiRequest } from "../../../lib/api/client.js";
 import { ApiError } from "../../../lib/api/errors.js";
 import { validRect, overlaps } from "../../image/geometry/rectangles.js";
@@ -79,8 +80,7 @@ export function validateDetail(data, contentId) {
   }
   if (data.type === "image") {
     if (
-      data.image?.preview_url !==
-        `/api/v1/content/${contentId}/preview-image/` ||
+      !matchesApiPath(data.image?.preview_url, `/api/v1/content/${contentId}/preview-image/`) ||
       !Number.isSafeInteger(data.image.width) ||
       !Number.isSafeInteger(data.image.height) ||
       data.image.width <= 0 ||
@@ -89,24 +89,30 @@ export function validateDetail(data, contentId) {
       invalid();
   } else {
     if (!Array.isArray(data.blocks)) invalid();
+    const blockIds = new Set();
     for (const block of data.blocks) {
       if (
         !UUID.test(block.id || "") ||
+        blockIds.has(block.id) ||
         !blocks.has(block.kind) ||
         !Array.isArray(block.fragments)
       )
         invalid();
+      blockIds.add(block.id);
+      const blockSections = new Set();
       for (const fragment of block.fragments) {
         if (fragment.kind === "free") {
           if (!validRuns(fragment.runs)) invalid();
         } else if (fragment.kind === "locked") {
           if (
             !seen.has(fragment.section_id) ||
+            blockSections.has(fragment.section_id) ||
             Object.keys(fragment).some(
               (key) => !["kind", "section_id"].includes(key),
             )
           )
             invalid();
+          blockSections.add(fragment.section_id);
         } else invalid();
       }
     }
@@ -177,7 +183,7 @@ export async function getAuthorizedSection({
     if (value.content_url !== null) invalid();
     return { status: "locked" };
   }
-  if (value.content_url !== `/api/v1/sections/${sectionId}/content/`) invalid();
+  if (!matchesApiPath(value.content_url, `/api/v1/sections/${sectionId}/content/`)) invalid();
   const response = await apiRequest(`/sections/${sectionId}/content`, {
     signal,
   });
@@ -193,6 +199,7 @@ export async function getAuthorizedSection({
     if (
       !Array.isArray(data.parts) ||
       !data.parts.length ||
+      new Set(data.parts.map((part) => part.block_id)).size !== data.parts.length ||
       !data.parts.every(
         (part) => UUID.test(part.block_id || "") && validRuns(part.runs),
       )
@@ -201,7 +208,7 @@ export async function getAuthorizedSection({
     return { status: value.status, parts: data.parts };
   }
   if (
-    data.image_url !== `/api/v1/sections/${sectionId}/image/` ||
+    !matchesApiPath(data.image_url, `/api/v1/sections/${sectionId}/image/`) ||
     data.mime_type !== "image/png" ||
     !data.rect ||
     (rect &&
