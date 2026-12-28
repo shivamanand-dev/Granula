@@ -26,7 +26,15 @@ function Runs({ runs }) {
   });
 }
 
-function ReaderBody({ contentId, status, userId }) {
+function accessActionLabel(state) {
+  if (state === "loading") return "Checking access…";
+  if (state === "locked") return "Unlock";
+  if (state === "login") return "Sign in";
+  if (state === "error") return "Retry access";
+  return "Check access";
+}
+
+function ReaderBody({ contentId, status, userId, authContext }) {
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -203,7 +211,7 @@ function ReaderBody({ contentId, status, userId }) {
             className="button outline small"
             onClick={() => setPurchase({ section, label })}
           >
-            Purchase details
+            Unlock
           </button>
         ) : (
           <button
@@ -212,11 +220,7 @@ function ReaderBody({ contentId, status, userId }) {
             disabled={state === "loading"}
             onClick={() => openSection(section)}
           >
-            {state === "loading"
-              ? "Checking access..."
-              : state === "error"
-                ? "Retry access"
-                : "Check access"}
+            {accessActionLabel(state)}
           </button>
         )}
       </div>
@@ -265,9 +269,24 @@ function ReaderBody({ contentId, status, userId }) {
         {purchase && (
           <PurchaseDialog
             title={detail.title}
+            creator={detail.creator.display_name}
+            type={detail.type}
+            contentId={contentId}
+            userId={userId}
+            context={authContext}
             section={purchase.section}
             label={purchase.label}
             onClose={() => setPurchase(null)}
+            onUnlock={() => openSection(purchase.section)}
+            onPriceChange={async () => {
+              try {
+                const latest = await getPublicContent(contentId);
+                if (!alive.current) return;
+                const updated = latest.sections.find((item) => item.id === purchase.section.id);
+                if (!updated) { setPurchase(null); setDetail(latest); return; }
+                setDetail(latest); setPurchase({ ...purchase, section: updated });
+              } catch { if (alive.current) { setPurchase(null); setError("error"); } }
+            }}
           />
         )}
         <header className="reader-header">
@@ -305,14 +324,7 @@ function ReaderBody({ contentId, status, userId }) {
                 {detail.sections.map((section, index) => {
                   const rect = section.rect;
                   const state = sections[section.id];
-                  const regionStatus =
-                    state?.state === "loading"
-                      ? "Checking"
-                      : state?.state === "login"
-                        ? "Sign in"
-                        : state?.state === "error"
-                          ? "Retry"
-                          : "Locked";
+                  const regionStatus = accessActionLabel(state?.state);
                   const style = {
                     left: `${(rect.x / detail.image.width) * 100}%`,
                     top: `${(rect.y / detail.image.height) * 100}%`,
@@ -338,6 +350,8 @@ function ReaderBody({ contentId, status, userId }) {
                       className="reader-region reader-mask"
                       style={style}
                       aria-label={`Region ${index + 1}, ${formatPricePaise(section.price_minor)}, ${regionStatus}`}
+                      aria-busy={state?.state === "loading"}
+                      disabled={state?.state === "loading"}
                       onClick={() => {
                         if (state?.state === "login")
                           document
@@ -425,13 +439,17 @@ function ReaderBody({ contentId, status, userId }) {
                         key={index}
                         type="button"
                         className="reader-text-lock"
+                        aria-busy={sections[section.id]?.state === "loading"}
+                        disabled={sections[section.id]?.state === "loading"}
                         onClick={() => {
                           if (sections[section.id]?.state === "locked")
                             setPurchase({ section, label: `Section ${detail.sections.indexOf(section) + 1}` });
+                          else if (sections[section.id]?.state === "login")
+                            document.getElementById(`section-${section.id}`)?.scrollIntoView({ block: "center" });
                           else openSection(section);
                         }}
                       >
-                        <LockKeyhole size={13} /> Locked ·{" "}
+                        <LockKeyhole size={13} /> {accessActionLabel(sections[section.id]?.state)} ·{" "}
                         {formatPricePaise(section.price_minor)}
                       </button>
                     );
@@ -471,6 +489,7 @@ export default function ContentReader({ contentId }) {
       contentId={contentId}
       status={status}
       userId={user?.id}
+      authContext={authContext}
     />
   );
 }

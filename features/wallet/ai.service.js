@@ -100,7 +100,7 @@ export function analysisErrorMessage(problem) {
   if (problem?.status === 404) return "No matching usage record was returned. This does not confirm settlement; check the account and contact support if it remains missing.";
   const codes = [problem?.code, ...(Array.isArray(problem?.details) ? problem.details.map((item) => item.code) : [])];
   const messages = {
-    INSUFFICIENT_CREDITS: "Not enough Granula Coins. Recharge is currently unavailable.",
+    INSUFFICIENT_CREDITS: "Not enough Granula Coins. Check your wallet for recharge availability.",
     AI_REQUEST_ALREADY_RECORDED: "This request was already recorded. Review wallet usage before continuing.",
     STALE_REVISION: "The draft changed. Reload it before starting a new analysis.",
     AI_INPUT_TOO_LARGE: "The content is too large for analysis. Shorten it or use manual selection.",

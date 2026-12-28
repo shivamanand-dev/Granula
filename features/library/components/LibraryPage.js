@@ -98,7 +98,8 @@ function Collection({ userId }) {
       setRetry((value) => value + 1);
     }
     window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
+    window.addEventListener("granula:purchase-refresh", refresh);
+    return () => { window.removeEventListener("focus", refresh); window.removeEventListener("granula:purchase-refresh", refresh); };
   }, []);
 
   useEffect(() => {

@@ -14,6 +14,11 @@ function History({ userId }) {
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0);
   useEffect(() => {
+    const refresh = () => setRetry((value) => value + 1);
+    window.addEventListener("granula:purchase-refresh", refresh);
+    return () => window.removeEventListener("granula:purchase-refresh", refresh);
+  }, []);
+  useEffect(() => {
     const controller = new AbortController();
     async function load() {
       try {
