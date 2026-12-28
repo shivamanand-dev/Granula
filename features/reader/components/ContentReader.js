@@ -26,7 +26,7 @@ function Runs({ runs }) {
   });
 }
 
-function ReaderBody({ contentId, status, userId }) {
+function ReaderBody({ contentId, status, userId, authContext }) {
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -265,9 +265,24 @@ function ReaderBody({ contentId, status, userId }) {
         {purchase && (
           <PurchaseDialog
             title={detail.title}
+            creator={detail.creator.display_name}
+            type={detail.type}
+            contentId={contentId}
+            userId={userId}
+            context={authContext}
             section={purchase.section}
             label={purchase.label}
             onClose={() => setPurchase(null)}
+            onUnlock={() => openSection(purchase.section)}
+            onPriceChange={async () => {
+              try {
+                const latest = await getPublicContent(contentId);
+                if (!alive.current) return;
+                const updated = latest.sections.find((item) => item.id === purchase.section.id);
+                if (!updated) { setPurchase(null); setDetail(latest); return; }
+                setDetail(latest); setPurchase({ ...purchase, section: updated });
+              } catch { if (alive.current) { setPurchase(null); setError("error"); } }
+            }}
           />
         )}
         <header className="reader-header">
@@ -471,6 +486,7 @@ export default function ContentReader({ contentId }) {
       contentId={contentId}
       status={status}
       userId={user?.id}
+      authContext={authContext}
     />
   );
 }

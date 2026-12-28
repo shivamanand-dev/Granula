@@ -9,6 +9,18 @@
 .wallet-balance small, .wallet-card strong { font-size: 20px; }
 .wallet-balance span, .wallet-card span { color: var(--text-secondary); font-size: 13px; }
 .wallet-details { font-size: 13px; }
+.recharge-button, .recharge-presets button { border: 1px solid var(--locked-content-border); border-radius: 10px; background: var(--gradient-creator-surface); color: var(--text-primary); padding: 11px 16px; font-weight: 650; cursor: pointer; }
+.recharge-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 20px 0; }
+.recharge-presets button { background: var(--background-surface); }
+.recharge-presets button[aria-pressed="true"] { background: var(--gradient-creator-surface); border-color: var(--brand-primary); }
+.recharge-presets button:disabled { opacity: .55; cursor: not-allowed; }
+.recharge-label { display: grid; gap: 8px; font-size: 13px; font-weight: 650; }
+.recharge-label input { width: 100%; padding: 12px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--background-surface); color: var(--text-primary); }
+.recharge-success { text-align: center; padding: 12px 0 2px; }
+.recharge-success-icon { display: inline-grid; place-items: center; width: 60px; height: 60px; border-radius: 20px; color: var(--brand-primary); background: var(--gradient-creator-surface); }
+.recharge-success h2 { margin: 18px 0 10px; letter-spacing: -.03em; }
+.recharge-success .wallet-ai-actions { justify-content: center; }
+.wallet-tabs { flex-wrap: wrap; }
 .wallet-history { margin-top: 32px; border: 1px solid var(--border-default); border-radius: 18px; background: var(--background-surface); padding: 24px; }
 .wallet-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
 .wallet-tabs button { border: 1px solid var(--border-default); border-radius: 999px; padding: 9px 16px; cursor: pointer; }

@@ -62,6 +62,7 @@ export function validateDetail(data, contentId) {
       !Number.isSafeInteger(section.price_minor) ||
       section.price_minor <= 0 ||
       section.currency !== "INR" ||
+      (section.name !== undefined && (typeof section.name !== "string" || section.name.length > 100)) ||
       !["locked", "owner", "purchased"].includes(section.access)
     )
       invalid();
@@ -126,7 +127,7 @@ export function publicBlogProjection(data) {
     id: data.id, type: data.type, title: data.title, description: data.description,
     category: data.category, published_at: data.published_at,
     creator: { id: data.creator.id, display_name: data.creator.display_name, bio: data.creator.bio },
-    sections: data.sections.map(({ id, kind, price_minor, currency, access }) => ({ id, kind, price_minor, currency, access })),
+    sections: data.sections.map(({ id, kind, price_minor, currency, access, name }) => ({ id, kind, price_minor, currency, access, ...(name !== undefined ? { name } : {}) })),
     blocks: data.blocks.map(({ id, kind, fragments }) => ({ id, kind, fragments: fragments.map((fragment) => fragment.kind === "locked"
       ? { kind: "locked", section_id: fragment.section_id }
       : { kind: "free", runs: fragment.runs.map(({ text, marks }) => ({ text, marks: [...marks] })) }) })),
@@ -158,6 +159,17 @@ export async function pngDimensions(blob) {
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }
 
+export async function checkSectionAccess({ contentId, sectionId, kind, context, signal }) {
+  id(contentId); id(sectionId);
+  if (!["text", "image_region"].includes(kind)) invalid();
+  const access = await apiRequest(`/sections/${sectionId}/access`, { signal });
+  contextCheck(access, context);
+  const value = access.data;
+  if (value?.section_id !== sectionId || value.content_id !== contentId || value.kind !== kind || !["locked", "owner", "purchased"].includes(value.status)) invalid();
+  if (value.status === "locked" ? value.content_url !== null : !matchesApiPath(value.content_url, `/api/v1/sections/${sectionId}/content/`)) invalid();
+  return value;
+}
+
 export async function getAuthorizedSection({
   contentId,
   sectionId,
@@ -169,16 +181,7 @@ export async function getAuthorizedSection({
   id(contentId);
   id(sectionId);
   if (!["text", "image_region"].includes(kind)) invalid();
-  const access = await apiRequest(`/sections/${sectionId}/access`, { signal });
-  contextCheck(access, context);
-  const value = access.data;
-  if (
-    value?.section_id !== sectionId ||
-    value.content_id !== contentId ||
-    value.kind !== kind ||
-    !["locked", "owner", "purchased"].includes(value.status)
-  )
-    invalid();
+  const value = await checkSectionAccess({ contentId, sectionId, kind, context, signal });
   if (value.status === "locked") {
     if (value.content_url !== null) invalid();
     return { status: "locked" };

@@ -11,10 +11,7 @@ import {
   getDashboard,
   getTransactions,
 } from "../services/account.service.js";
-import {
-  createOrder,
-  PAYMENT_EXECUTION_ENABLED,
-} from "../services/payment.service.js";
+import { preparePurchase } from "../services/payment.service.js";
 
 const api = JSON.parse(
   readFileSync(
@@ -237,18 +234,8 @@ test("creator and transaction reads require the current auth context", async () 
   }
 });
 
-test("payment execution remains closed without making a request", () => {
-  assert.equal(PAYMENT_EXECUTION_ENABLED, false);
-  assert.throws(
-    () =>
-      createOrder({
-        sectionId: access.section_id,
-        priceMinor: 500,
-        context,
-        key: "0123456789abcdef",
-      }),
-    { code: "PAYMENTS_UNAVAILABLE" },
-  );
+test("payment requires validated identity and safe coordination before requesting an order", async () => {
+  await assert.rejects(preparePurchase({ section: { id: access.section_id, kind: "text", price_minor: 500 }, context }), { code: "INVALID_RESPONSE" });
 });
 
 test("public blog projection excludes unexpected private fields at every level", async () => {
