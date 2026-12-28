@@ -1,3 +1,4 @@
+import { matchesApiPath } from "../../../lib/api/mediaPath.js";
 import { apiRequest } from "../../../lib/api/client.js";
 import { ApiError } from "../../../lib/api/errors.js";
 
@@ -7,7 +8,7 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export function safePublicPreviewPath(card) {
   if (card?.type !== "image" || !UUID.test(card.id || "")) return null;
   const path = `/api/v1/content/${card.id}/preview-image/`;
-  return card.preview_url === path ? path : null;
+  return matchesApiPath(card.preview_url, path) ? card.preview_url : null;
 }
 
 export function buildExplorePath({

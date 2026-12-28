@@ -210,3 +210,25 @@
     font-size: 16px;
   }
 }
+
+/* Keep blog metadata, prose, and premium controls on one reading measure. */
+.reader-blog > .reader-header,
+.reader-blog > .reader-article,
+.reader-blog > .reader-sections {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+.reader-blog > .reader-header h1 {
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+.reader-blog > .reader-sections {
+  margin-top: 36px;
+}
+.reader-blog .reader-text-lock {
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}

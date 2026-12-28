@@ -1541,3 +1541,5 @@ body:has(.floating-notice--error) .floating-notice--warning { top: 110px; }
 .floating-notice-close:hover { background: var(--background-surface); }
 .floating-notice-close:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .floating-notice-content > button { display: block; margin-top: 8px; }
+
+.wallet-nav { display: inline-flex; align-items: center; padding: 8px 12px; border: 1px solid var(--locked-content-border); border-radius: 999px; background: var(--locked-content-background); color: var(--text-primary); font-size: 12px; font-weight: 700; white-space: nowrap; }

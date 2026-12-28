@@ -11,11 +11,12 @@ const text = (value, max, required) =>
   typeof value === "string" &&
   value.length <= max &&
   (!required || value.length > 0);
-export function recommendationSectionPayload(item) {
+export function recommendationSectionPayload(item, name) {
   const { x, y, width, height } = item.selection.rect;
   return {
     selection: { kind: "image_region", rect: { x, y, width, height } },
     price_minor: item.suggested_price_minor,
+    ...(name ? { name } : {}),
   };
 }
 export function validateAnalysis(data, content, limits) {

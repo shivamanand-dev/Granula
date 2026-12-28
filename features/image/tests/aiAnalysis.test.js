@@ -46,13 +46,14 @@ const valid = () => ({
 });
 
 test("analysis contract builds a bodyless revision-pinned authenticated request", () => {
-  const request = buildAnalysisRequest(content.id, "context", 5, "csrf");
+  const request = buildAnalysisRequest(content.id, "context", 5, "csrf", undefined, content.id, () => content.id);
   assert.equal(request.path, `/studio/contents/${content.id}/ai-analysis`);
   assert.equal(request.options.method, "POST");
   assert.deepEqual(request.options.headers, {
     "X-CSRFToken": "csrf",
     "X-Auth-Context": "context",
     "X-Expected-Revision": "5",
+    "Idempotency-Key": content.id,
   });
   assert.equal(Object.hasOwn(request.options, "body"), false);
 });
@@ -153,4 +154,27 @@ test("rejects malformed batches while permitting overlapping advisory alternativ
   );
   input.recommendations[1].reason = "";
   assert.throws(() => validateAnalysis(input, content, limits));
+});
+
+test("accepted recommendation carries an explicitly edited section name", () => {
+  const item = valid().recommendations[0];
+  assert.equal(recommendationSectionPayload(item, "Selected detail").name, "Selected detail");
+});
+
+test("confirmed acceptance retains only compatible suggestions at the new revision", async () => {
+  const { reconcileAcceptedRecommendation } = await import("../utils/reconcileRecommendations.js");
+  const first = valid().recommendations[0];
+  const second = { ...first, id: "00000000-0000-4000-8000-000000000093", selection: { kind: "image_region", rect: { x: 250, y: 400, width: 50, height: 50 } } };
+  const overlapping = { ...first, id: "00000000-0000-4000-8000-000000000094" };
+  const before = structuredClone(content);
+  const after = structuredClone(before);
+  after.revision++;
+  const section = { id: "00000000-0000-4000-8000-000000000095", content_id: before.id, selection: first.selection, currency: "INR", price_minor: first.suggested_price_minor };
+  after.sections.push(section);
+  const analysis = { content_id: before.id, revision: before.revision, recommendations: [first, second, overlapping] };
+  const next = reconcileAcceptedRecommendation(analysis, first, before, after, section.id);
+  assert.equal(next.revision, after.revision);
+  assert.deepEqual(next.recommendations.map((item) => item.id), [second.id]);
+  assert.equal(reconcileAcceptedRecommendation(analysis, first, before, { ...after, revision: after.revision + 1 }, section.id), null);
+  assert.equal(reconcileAcceptedRecommendation(analysis, first, before, after, "wrong"), null);
 });

@@ -19,6 +19,7 @@ import {
 } from "lexical";
 import { MarkNode } from "@lexical/mark";
 import {
+  Sparkles,
   ArrowLeft,
   Bold,
   Italic,
@@ -37,6 +38,8 @@ import {
 import { createDocumentHistory } from "../utils/history";
 import { formatPricePaise, parsePricePaise } from "../utils/price";
 import { registerBlogSelectionListener } from "../utils/editorSelection";
+import { $selectTextRange, $captureSelectionIntent } from "../utils/selectionRange";
+import { recommendationDomRange } from "../utils/recommendationHighlight";
 import { registerPremiumBoundaryInsertion } from "../utils/premiumBoundary";
 import { applyConfirmedSectionHighlight } from "../utils/confirmedSection";
 import {
@@ -51,6 +54,7 @@ import {
   validateTextRange,
   rangesOverlap,
   sameTextSelection,
+  sameBlogContent,
 } from "../utils/blogDocument";
 import { $serializeBlogDocument } from "../utils/lexicalDocument";
 import {
@@ -70,9 +74,14 @@ import {
 import { getCurrentUser } from "@/lib/api/auth";
 import { useAuth } from "@/hooks/useAuth";
 import BlogPreview from "./BlogPreview";
+import AIConfirmation from "@/features/wallet/AIConfirmation";
+import useAiReadiness from "@/features/wallet/useAiReadiness";
+import { createAnalysisIntent, analyzeContent, retireSettledAnalysis, markAnalysisResponseHandled, analysisErrorMessage } from "@/features/wallet/ai.service";
+import { aiAvailable } from "@/features/image/services/aiAnalysis.service";
 import BlogLifecycleDialog from "./BlogLifecycleDialog";
 import { blogPublicationChecklist } from "../utils/publicationChecklist";
 import FloatingNotice from "@/components/ui/FloatingNotice";
+import Tooltip from "@/components/ui/Tooltip";
 import {
   fingerprintBlog,
   readBlogRecovery,
@@ -83,6 +92,7 @@ import {
 function EditorControls({ owner, blockIds, returnTo }) {
   const [editor] = useLexicalComposerContext();
   const router = useRouter();
+  const aiReadiness = useAiReadiness();
   const { status: authStatus, user, authContext } = useAuth();
   const [title, setTitle] = useState(owner?.title || "");
   const [description, setDescription] = useState(owner?.description || "");
@@ -91,6 +101,11 @@ function EditorControls({ owner, blockIds, returnTo }) {
   const [busy, setBusy] = useState(false);
   const [changeVersion, setChangeVersion] = useState(0);
   const [preview, setPreview] = useState(null);
+  const [aiConfirmation, setAiConfirmation] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState(null);
+  const [activeAiSuggestion, setActiveAiSuggestion] = useState(null);
+  const [aiHighlightSupported, setAiHighlightSupported] = useState(null);
+  const aiRanges = useRef(new Map());
   const [lifecycleDialog, setLifecycleDialog] = useState(null);
   const [previewRevision, setPreviewRevision] = useState(null);
   const serverRevision = useRef(owner?.revision || null);
@@ -206,6 +221,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
   }, [owner, user?.id]);
 
   function markDirty() {
+    setAiAnalysis(null);
     hasUnsavedChanges.current = true;
     setPreviewRevision(null);
     revisionRef.current += 1;
@@ -612,6 +628,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
       restoringRef.current = true;
       const restored = historyRef.current[direction]();
       if (restored) {
+        setAiAnalysis(null);
         if (!owner) {
           sectionsRef.current = restored;
           setSections(restored);
@@ -647,6 +664,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
           return;
         selectionIntent.current = null;
         setSelectionReady(false);
+        setAiAnalysis(null);
         hasUnsavedChanges.current = true;
         setPreviewRevision(null);
         revisionRef.current += 1;
@@ -727,6 +745,90 @@ function EditorControls({ owner, blockIds, returnTo }) {
     });
   }
 
+  async function generateBlogRecommendations() {
+    if (!owner || ownerFrozen || busy || pendingMutation.current || activeSave.current || hasUnsavedChanges.current || syncBlocked.current || serverState !== "Saved" || !aiAvailable(aiReadiness) || !authContext || !user?.id) return;
+    const version = revisionRef.current;
+    const revision = serverRevision.current;
+    const account = user.id;
+    const content = { ...owner, revision, document: confirmedDocument.current, sections: sectionsRef.current };
+    const intent = createAnalysisIntent({ contentId: owner.id, revision, userId: account, context: authContext });
+    setBusy(true); setError(""); setAiConfirmation(false);
+    try {
+      const result = await analyzeContent({ intent, content, limits: aiReadiness.limits, consent: true });
+      if (revisionRef.current !== version || serverRevision.current !== revision || hasUnsavedChanges.current) throw new Error("The article changed. Recommendations cannot be applied.");
+      setAiAnalysis(result);
+      if (result.outcome !== "insufficient_source") {
+        try {
+          const withLock = navigator.locks?.request ? (name, action) => navigator.locks.request(name, { mode: "exclusive" }, action) : undefined;
+          await markAnalysisResponseHandled({ storage: localStorage, intent, withLock, verifySession: getCurrentUser });
+          await retireSettledAnalysis({ storage: localStorage, userId: account, context: authContext, expectedIntent: intent, responseHandled: true, verifySession: getCurrentUser, withLock });
+        }
+        catch { setError("Recommendations were received, but billing is not yet confirmed. Review wallet usage."); }
+      }
+    } catch (problem) { setError(analysisErrorMessage(problem)); }
+    finally { setBusy(false); }
+  }
+
+  useEffect(() => {
+    const ranges = aiRanges.current;
+    const registry = globalThis.CSS?.highlights;
+    const HighlightClass = globalThis.Highlight;
+    let live = true;
+    queueMicrotask(() => { if (live) setAiHighlightSupported(!!registry && typeof HighlightClass === "function"); });
+    if (!registry || typeof HighlightClass !== "function") return () => { live = false; };
+    const normal = new HighlightClass();
+    const active = new HighlightClass();
+    active.priority = 1;
+    const paint = () => {
+      normal.clear(); active.clear(); ranges.clear();
+      if (!aiAnalysis || !savedDocument) return;
+      for (const item of aiAnalysis.recommendations) {
+        try {
+          const range = recommendationDomRange(editor, blockIds.current, savedDocument, item.selection.range);
+          ranges.set(item.id, range);
+          (item.id === activeAiSuggestion ? active : normal).add(range);
+        } catch { /* Stale or invalid suggestions are never painted. */ }
+      }
+    };
+    registry.set("blog-ai-suggestions", normal);
+    registry.set("blog-ai-active", active);
+    paint();
+    const unsubscribe = editor.registerUpdateListener(({ dirtyElements, dirtyLeaves }) => {
+      if (dirtyElements.size || dirtyLeaves.size) { normal.clear(); active.clear(); ranges.clear(); }
+      else paint();
+    });
+    return () => {
+      live = false; unsubscribe(); ranges.clear();
+      if (registry.get("blog-ai-suggestions") === normal) registry.delete("blog-ai-suggestions");
+      if (registry.get("blog-ai-active") === active) registry.delete("blog-ai-active");
+    };
+  }, [editor, blockIds, savedDocument, aiAnalysis, activeAiSuggestion]);
+
+  function activateAiSuggestion(id) {
+    setActiveAiSuggestion(id);
+    const range = aiRanges.current.get(id);
+    const element = range?.startContainer.parentElement;
+    element?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+  }
+
+  function reviewAiRecommendation(item, useCurrentSelection = false) {
+    if (!owner || ownerFrozen || busy || serverState !== "Saved" || syncBlocked.current || hasUnsavedChanges.current || !aiAnalysis || aiAnalysis.revision !== serverRevision.current) { setError("Save and reopen a current recommendation before continuing."); return; }
+    try {
+      let selected;
+      editor.update(() => {
+        const current = $serializeBlogDocument(blockIds.current, undefined, new Set(sectionsRef.current.map((section) => section.id)));
+        if (!sameBlogContent(current, confirmedDocument.current)) throw new Error("The article changed. Save it before reviewing suggestions.");
+        const selection = useCurrentSelection ? selectionIntent.current?.selection : $selectTextRange(current, item.selection.range, blockIds.current, sectionsRef.current);
+        selected = $captureSelectionIntent(selection, current, blockIds.current, sectionsRef.current, revisionRef.current);
+      }, { discrete: true });
+      if (!selected) throw new Error("Select a passage before reviewing it.");
+      if (useCurrentSelection) setAiAnalysis((current) => current && ({ ...current, recommendations: current.recommendations.map((entry) => entry.id === item.id ? { ...entry, selection: { kind: "text", range: selected.range } } : entry) }));
+      setActiveAiSuggestion(item.id);
+      setDialog({ ...selected, mode: "create", aiId: item.id, aiRevision: aiAnalysis.revision, price: (item.suggested_price_minor / 100).toFixed(2), label: item.description.slice(0, 100).trim() });
+      setError("");
+    } catch (problem) { setError(problem.message || "The suggested passage is unavailable."); }
+  }
+
   async function createConfirmedSelection(event) {
     event.preventDefault();
     if (
@@ -744,6 +846,9 @@ function EditorControls({ owner, blockIds, returnTo }) {
     let expectedRevision;
     let payload;
     try {
+      if (intent.aiId && (!aiAnalysis || intent.aiRevision !== serverRevision.current || aiAnalysis.revision !== serverRevision.current)) throw new Error("This suggestion is no longer current.");
+      const sectionName = intent.aiId ? intent.label.trim() : "";
+      if (intent.aiId && (!sectionName || sectionName.length > 100 || /[\x00-\x1f\x7f]/.test(sectionName))) throw new Error("Enter a valid section name of up to 100 characters.");
       const pricePaise = intent.price.trim()
         ? parsePricePaise(intent.price)
         : null;
@@ -789,6 +894,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
       payload = {
         selection: { kind: "text", range: intent.range },
         price_minor: pricePaise,
+        ...(sectionName ? { name: sectionName } : {}),
       };
       requestStarted = true;
       const result = await createTextSection(owner.id, payload, {
@@ -799,6 +905,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
       if (controller.signal.aborted) return;
       applyConfirmedSection(result.section, result.revision, intent);
     } catch (problem) {
+      if (requestStarted && intent?.aiId) setAiAnalysis(null);
       if (controller?.signal.aborted) return;
       if (
         requestStarted &&
@@ -851,6 +958,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
             added[0].content_id === owner.id &&
             sameTextSelection(added[0].selection, payload.selection) &&
             added[0].price_minor === payload.price_minor &&
+            (payload.name === undefined || added[0].name === payload.name) &&
             added[0].currency === "INR" &&
             latest.revision > expectedRevision
           ) {
@@ -889,7 +997,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
       submittingSection.current = false;
       if (controller && !controller.signal.aborted) {
         pendingMutation.current = false;
-        editor.setEditable(!ownerFrozen);
+        editor.setEditable(!ownerFrozen && !syncBlocked.current);
         setBusy(false);
       }
     }
@@ -904,6 +1012,12 @@ function EditorControls({ owner, blockIds, returnTo }) {
         document: confirmedDocument.current,
         sections: sectionsRef.current,
         blockIds: blockIds.current,
+      });
+      const previousRevision = serverRevision.current;
+      setAiAnalysis((current) => {
+        if (!intent.aiId || !current || current.revision !== previousRevision || revision !== previousRevision + 1) return null;
+        const remaining = current.recommendations.filter((item) => item.id !== intent.aiId && !next.some((saved) => rangesOverlap(confirmedDocument.current, saved.selection.range, item.selection.range)));
+        return { ...current, revision, recommendations: remaining };
       });
       sectionsRef.current = next;
       setSections(next);
@@ -1044,6 +1158,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
           blockIds.current,
           next,
         );
+        setAiAnalysis(null);
         sectionsRef.current = next;
         setSections(next);
         confirmedDocument.current = document;
@@ -1258,6 +1373,9 @@ function EditorControls({ owner, blockIds, returnTo }) {
           <LockKeyhole size={16} />{" "}
           {adjusting ? "Review selection" : "Monetize selection"}
         </button>
+        <Tooltip title="AI Monetization" description="Let AI recommend valuable passages to monetize and suggest individual prices." icon={Sparkles} disabledTrigger={!owner || ownerFrozen || busy || serverState !== "Saved" || authStatus !== "authenticated"}>
+          {(tooltipProps) => <button type="button" className="blog-ai-monetize" disabled={!owner || ownerFrozen || busy || serverState !== "Saved" || authStatus !== "authenticated"} onClick={() => setAiConfirmation(true)} {...tooltipProps}><Sparkles size={16} aria-hidden="true" /> AI Monetization</button>}
+        </Tooltip>
         {adjusting && (
           <button
             type="button"
@@ -1419,6 +1537,9 @@ function EditorControls({ owner, blockIds, returnTo }) {
                 <PanelRightClose size={17} />
               </button>
             </div>
+            {aiAnalysis && aiAnalysis.recommendations.length > 0 && (
+              <div className="blog-ai-results"><h3>AI suggestions</h3><p>Suggestions are advisory. Select a passage manually to review it before monetizing.</p>{aiHighlightSupported === false && <p role="status">Passage colors are unavailable in this browser. Use Locate &amp; review to select a suggestion.</p>}<div className="blog-ai-legend"><span><i className="blog-ai-swatch" /> AI suggestion</span><span><i className="blog-premium-swatch" /> Monetized</span></div>{aiAnalysis.recommendations.map((item) => <section className={`blog-section blog-ai-card${activeAiSuggestion === item.id ? " is-active" : ""}`} key={item.id} onMouseEnter={() => setActiveAiSuggestion(item.id)} onClick={(event) => { if (!event.target.closest("button")) activateAiSuggestion(item.id); }}><strong>{item.description || "Suggested passage"}</strong><p>{validateTextRange(savedDocument, item.selection.range).text}</p><small>Score: {item.score}/100 ? {formatPricePaise(item.suggested_price_minor)}</small><p>{item.reason}</p><p>{item.price_reason}</p><button type="button" disabled={busy || ownerFrozen || serverState !== "Saved"} onClick={() => { activateAiSuggestion(item.id); reviewAiRecommendation(item); }}>Locate &amp; review</button><button type="button" disabled={busy || ownerFrozen || serverState !== "Saved" || !selectionReady} onClick={() => reviewAiRecommendation(item, true)}>Review selected passage</button><button type="button" onClick={() => setAiAnalysis((current) => current && ({ ...current, recommendations: current.recommendations.filter((entry) => entry.id !== item.id) }))}>Dismiss</button></section>)}</div>
+            )}
             {ownerFrozen && sections.length > 0 && (
               <p className="blog-empty">
                 After first publication, only prices can change. Every section
@@ -1569,6 +1690,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
             {dialog.text && (
               <div className="blog-selection-preview">{dialog.text}</div>
             )}
+            {dialog.aiId && <label>Section name<input maxLength={100} disabled={busy} value={dialog.label} onChange={(event) => setDialog({ ...dialog, label: event.target.value })} /></label>}
             {(dialog.mode === "create" || dialog.mode === "price") && (
               <label>
                 Price in INR{" "}
@@ -1615,13 +1737,16 @@ function EditorControls({ owner, blockIds, returnTo }) {
                   ? "Saving…"
                   : dialog.mode === "remove"
                     ? "Remove monetization"
-                    : "Save section"}
+                    : dialog.aiId
+                      ? "Accept recommendation"
+                      : "Save section"}
               </button>
             </div>
           </form>
         </dialog>
       )}
       {lifecycleDialog && <BlogLifecycleDialog unpublish={lifecycle === "published"} busy={busy} canConfirm={serverState === "Saved"} onClose={() => setLifecycleDialog(null)} onConfirm={changePublication} checklist={lifecycleDialog} />}
+      {aiConfirmation && <AIConfirmation key={`${owner?.id}:${changeVersion}:${authContext}`} canGenerate={aiAvailable(aiReadiness) && serverState === "Saved" && !busy && !ownerFrozen} onConfirm={generateBlogRecommendations} onClose={() => setAiConfirmation(false)} />}
       {preview && (
         <BlogPreview preview={preview} onClose={() => setPreview(null)} />
       )}

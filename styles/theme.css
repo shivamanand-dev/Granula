@@ -117,6 +117,8 @@
   --text-error: var(--color-error-ink);
   --surface-error: var(--color-error-surface);
   --border-error: var(--color-error-border);
+  --blog-ai-suggestion: #F9E7B4;
+  --blog-ai-suggestion-active: #EFD18A;
   --blog-guidance-surface: #e8f5ed;
   --blog-guidance-border: #b6ddc4;
   --blog-guidance-text: #28563a;

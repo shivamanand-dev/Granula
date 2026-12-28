@@ -261,7 +261,7 @@ function ReaderBody({ contentId, status, userId }) {
       <Link href="/explore" className="reader-back">
         <ArrowLeft size={16} /> Back to Explore
       </Link>
-      <article>
+      <article className={detail.type === "blog" ? "reader-blog" : undefined}>
         {purchase && (
           <PurchaseDialog
             title={detail.title}

@@ -283,3 +283,62 @@ The owner reported 18 passed, 0 failed, 0 blocked, and 2 not run:
 No observations were supplied. Purchased-entitlement recovery, including after
 unpublication, remains unverified manually. These owner-reported UI results do
 not establish complete backend authorization, response or cache security.
+
+## Phase 5.2E.3: owner closure
+
+Phase 5.2E.3 is closed by the owner's decision. The existing preview and reader
+use separate locked-passage presentations with server-projected tokens and
+prices. A shared locked-passage component and additional E.3-specific security
+verification were not implemented or independently verified; closure is not
+proof of those originally proposed deliverables.
+
+## Phase 5.2F: stabilization audit
+
+| Workflow | Existing status and evidence | Remaining verification |
+| --- | --- | --- |
+| Create, save, autosave | Server draft and revision-aware save; owner 5.2D tests passed | Interrupted saves, concurrent edits and unsupported membership cases |
+| Formatting and undo/redo | Existing Lexical controls; owner 5.2D tests passed | IME and broader keyboard/device coverage |
+| Premium sections and pricing | Section management and server remapping exist; owner tests passed | Membership intent, replacement, clipboard and IME are not safely contained |
+| Preview and publication | Safe server preview, price checks, lifecycle and freeze guards; owner 5.2E.1 tests passed | Uncertain outcomes require reopen; no live backend security audit |
+| Explore and public reader | Server feed, safe fragments, individual access; owner 5.2E.2 tests passed | Backend projection and cache security verification |
+| Library recovery | Authorized section route implemented | Purchased entitlement and post-unpublish recovery not manually tested |
+| Creator dashboard | Existing blog type filter and performance endpoints | Owner verification with real blog performance data |
+| Image regression | Existing image feature tests remain in suite | No new visual or live backend testing |
+| Responsive/accessibility | Existing responsive styles and controls; owner reported mobile reader pass | Full keyboard, screen reader and responsive audit |
+
+This audit fixed public blog response validation to reject duplicate block IDs
+and repeated locked section tokens within one block, and reject duplicate
+protected-text parts for a block. These invalid responses could previously
+produce ambiguous content placement. It also corrected a stray character in
+the owner preview's locked-section label. The new headless regression test
+covers duplicate public blocks and tokens; protected-part validation is not
+covered by a new integration test.
+
+Release blockers: IME composition bypasses the ordinary premium-boundary guard,
+and unsupported membership changes can appear geometrically valid while
+reflecting incorrect creator intent. Neither is safely contained by existing
+validation; do not treat this audit as approval for unrestricted publication.
+Backend authorization and safe projection require authorized end-to-end
+verification. Purchased access after unpublishing awaits a test entitlement.
+Advanced section history, structural/clipboard remapping, IME reconciliation,
+and in-place lifecycle conflict merging remain deferred. AI, payments and Phase
+6 remain paused.
+
+Owner final manual checklist: create and reopen a draft; exercise autosave,
+formatting and undo/redo; create, price, change and remove sections; preview,
+publish, unpublish and republish; check Explore and dashboard blog performance;
+check guest, owner and separate-account access and logout; verify purchased
+passages before and after unpublishing when an authorized entitlement exists;
+inspect responsive layout, keyboard and screen-reader operation; verify IME and
+premium-boundary behavior only after a safe mitigation is available. No browser
+automation or live backend mutations were performed in this audit.
+
+Automated verification: 137 feature tests passed (136 baseline preserved), lint,
+production build and git diff --check passed. The non-browser tests do not prove
+deployed backend authorization or visual accessibility.
+
+## Phase 5.2: owner closure
+
+The project owner closed Phase 5.2 under the agreed MVP scope. The IME and
+premium membership risks documented above remain unresolved and must not be
+interpreted as verified or safely contained by this closure.

@@ -1,3 +1,4 @@
+import { matchesApiPath } from "../../../lib/api/mediaPath.js";
 import { apiRequest } from "../../../lib/api/client.js";
 import { getCsrfToken } from "../../../lib/api/csrf.js";
 import { ApiError } from "../../../lib/api/errors.js";
@@ -85,8 +86,7 @@ export async function getOwnedImage(contentId, { context, signal } = {}) {
     data.image.width <= 0 ||
     !Number.isSafeInteger(data.image?.height) ||
     data.image.height <= 0 ||
-    data.image.original_url !==
-      `/api/v1/studio/contents/${contentId}/original-image/`
+    !matchesApiPath(data.image.original_url, `/api/v1/studio/contents/${contentId}/original-image/`)
   )
     throw new ApiError("Invalid image draft response.", {
       code: "INVALID_RESPONSE",
@@ -194,7 +194,7 @@ export async function getImagePreview(content, { context, signal } = {}) {
     data.description !== content.description ||
     data.image?.width !== content.image.width ||
     data.image?.height !== content.image.height ||
-    data.image?.preview_url !== expectedUrl ||
+    !matchesApiPath(data.image?.preview_url, expectedUrl) ||
     !Array.isArray(data.sections) ||
     data.sections.length !== content.sections.length
   )
@@ -277,8 +277,8 @@ export function studioPreviewRevision(item) {
     item.revision < 1
   )
     return null;
-  return item.preview_url ===
-    `/api/v1/studio/contents/${item.id}/preview-image/?revision=${item.revision}`
+  return matchesApiPath(item.preview_url,
+    `/api/v1/studio/contents/${item.id}/preview-image/?revision=${item.revision}`)
     ? item.revision
     : null;
 }

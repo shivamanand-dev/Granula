@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
 import Brand from "./Brand";
+import WalletBalance from "@/features/wallet/WalletBalance";
 import ProfileDropdown from "./ProfileDropdown";
 import CreateDropdown from "./CreateDropdown";
 import { PLATFORM_NAVIGATION } from "@/config/navigation.config";
@@ -48,6 +49,7 @@ export default function AppNavbar({ user }) {
           )}
         </nav>
         <div className="platform-actions">
+          <WalletBalance />
           <CreateDropdown
             open={activeMenu === "desktop-create"}
             onOpenChange={(next) =>
@@ -113,6 +115,7 @@ export default function AppNavbar({ user }) {
               setOpen(false);
             }}
           />
+          <WalletBalance />
           <div className="mobile-profile">
             <ProfileDropdown
               user={user}

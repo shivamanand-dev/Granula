@@ -1,4 +1,4 @@
-import { $getRoot, $isElementNode, $isRangeSelection } from "lexical";
+import { $getRoot, $isElementNode, $isRangeSelection, $createRangeSelection, $setSelection } from "lexical";
 import { rangesOverlap, validateTextRange } from "./blogDocument.js";
 
 // Lexical text offsets and the contract both count UTF-16 code units.
@@ -110,4 +110,26 @@ export function $captureSelectionIntent(
     selection: selection.clone(),
     revision,
   };
+}
+
+// Map validated UTF-16 boundaries to existing Lexical text nodes without changing content.
+export function $selectTextRange(document, range, blockIds, sections = []) {
+  validateTextRange(document, range, { minimumWords: 3 });
+  if (sections.some((section) => rangesOverlap(document, section.selection.range, range))) throw new Error("This selection overlaps an existing premium section.");
+  function point(boundary, start) {
+    const block = $getRoot().getChildren().find((node) => blockIds.get(node.getKey()) === boundary.block_id);
+    if (!block) throw new Error("The saved paragraph is unavailable.");
+    let remaining = boundary.offset_utf16;
+    for (const node of block.getAllTextNodes()) {
+      const length = node.getTextContentSize();
+      if (remaining < length || (!start && remaining === length)) return { key: node.getKey(), offset: remaining };
+      remaining -= length;
+    }
+    throw new Error("The saved selection is unavailable.");
+  }
+  const a = point(range.start, true), b = point(range.end, false);
+  const selection = $createRangeSelection();
+  selection.anchor.set(a.key, a.offset, "text"); selection.focus.set(b.key, b.offset, "text");
+  $setSelection(selection);
+  return selection;
 }
