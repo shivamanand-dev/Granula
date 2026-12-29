@@ -10,6 +10,7 @@ export default function BlurTools({
   toolbarDisabled = false,
   aiUnavailable = true,
 }) {
+  const manualTemporarilyDisabled = true;
   return (
     <>
       <Tooltip
@@ -17,14 +18,14 @@ export default function BlurTools({
         description="Select the parts of your image you want to hide and set a price for each region."
         supportingText="You choose what to monetize."
         icon={Scan}
-        disabledTrigger={toolbarDisabled || manualDisabled}
+        disabledTrigger={toolbarDisabled || manualDisabled || manualTemporarilyDisabled}
       >
         {(tooltipProps) => (
           <button
             type="button"
             className="image-blur-tool"
             aria-pressed={manualActive}
-            disabled={manualDisabled}
+            disabled={manualDisabled || manualTemporarilyDisabled}
             onClick={onManual}
             {...tooltipProps}
           >

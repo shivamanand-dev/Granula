@@ -15,6 +15,15 @@ body {
   font-family: var(--font-geist), Arial, sans-serif;
   font-size: 15px;
 }
+.top-loader { position: fixed; inset: 0 0 auto; z-index: 2147483646; height: 3px; pointer-events: none; opacity: 1; transition: opacity 180ms ease; }
+.top-loader span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--brand-primary), var(--brand-secondary), var(--surface-brand-mark-2)); box-shadow: 0 0 10px var(--brand-secondary); }
+.top-loader--hidden { opacity: 0; }
+.top-loader--loading span { animation: top-loader-progress 8s ease-out forwards; }
+.top-loader--complete span { width: 100%; transition: width 250ms ease-out; }
+@keyframes top-loader-progress { 0% { width: 8%; } 25% { width: 55%; } 100% { width: 92%; } }
+@media (prefers-reduced-motion: reduce) { .top-loader--loading span { animation: none; width: 75%; } .top-loader, .top-loader--complete span { transition: none; } }
+.page-loading { padding-top: 48px; color: var(--text-secondary); }
+.page-loading { padding-top: 48px; color: var(--text-secondary); }
 a {
   color: inherit;
   text-decoration: none;

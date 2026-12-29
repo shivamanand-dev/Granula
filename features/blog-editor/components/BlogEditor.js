@@ -1356,6 +1356,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
         <button
           className="blog-monetize"
           disabled={
+            !adjusting ||
             !owner ||
             ownerFrozen ||
             busy ||
@@ -1365,7 +1366,7 @@ function EditorControls({ owner, blockIds, returnTo }) {
               serverState,
             )
           }
-          title={selectionStatus}
+          title={adjusting ? selectionStatus : "Manual monetization is temporarily unavailable."}
           aria-describedby="blog-selection-status"
           onMouseDown={(event) => event.preventDefault()}
           onClick={openSelection}
