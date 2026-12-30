@@ -1,6 +1,9 @@
+import { pageMetadata } from "@/lib/metadata";
 import { Suspense } from "react";
 import PurchasedSection from "@/features/reader/components/PurchasedSection";
 import "@/features/reader/reader.css";
+
+export const metadata = pageMetadata("Purchased section", "View a section you purchased on Granula.", true);
 
 async function Section({ params, searchParams }) {
   const { id } = await params;

@@ -1,13 +1,12 @@
-﻿import { BRAND } from "@/config/brand.config";
-import { Suspense } from "react";
+import { pageMetadata } from "@/lib/metadata";
+
+export const metadata = pageMetadata("Create a blog", "Write and prepare a blog for publication on Granula.", true);
+
+﻿import { Suspense } from "react";
 import BlogEditor from "@/features/blog-editor/components/BlogEditor";
 import "@/features/blog-editor/editor.css";
 import "@/features/blog-editor/integration.css";
 
-export const metadata = {
-  title: `Create a blog | ${BRAND.name}`,
-  robots: { index: false, follow: false },
-};
 
 async function Editor({ searchParams }) {
   const { from } = await searchParams;
