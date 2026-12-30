@@ -101,9 +101,9 @@ export default function ProfileDropdown({ user, open, onOpenChange }) {
               Creator Studio
             </Link>
             <Link href="/wallet" onClick={() => onOpenChange(false)}>Wallet</Link>
-            <button disabled>
-              My profile <small>Coming soon</small>
-            </button>
+            <Link href="/profile" onClick={() => onOpenChange(false)}>
+              My profile
+            </Link>
             <button disabled>
               Account settings <small>Coming soon</small>
             </button>
