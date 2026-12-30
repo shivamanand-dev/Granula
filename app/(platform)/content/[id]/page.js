@@ -1,6 +1,9 @@
+import { pageMetadata } from "@/lib/metadata";
 import { Suspense } from "react";
 import ContentReader from "@/features/reader/components/ContentReader";
 import "@/features/reader/reader.css";
+
+export const metadata = pageMetadata("Read content", "Discover and unlock creative content on Granula.");
 
 async function Reader({ params }) {
   const { id } = await params;

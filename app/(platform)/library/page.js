@@ -1,14 +1,12 @@
+import { pageMetadata } from "@/lib/metadata";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { BRAND } from "@/config/brand.config";
 import { getSession } from "@/features/auth/services/session";
 import LibraryPage from "@/features/library/components/LibraryPage";
 import "@/features/library/library.css";
 
-export const metadata = {
-  title: `My Library | ${BRAND.name}`,
-  robots: { index: false, follow: false },
-};
+export const metadata = pageMetadata("My Library", "Find your content and purchases in your Granula library.", true);
+
 
 async function ProtectedLibrary() {
   const session = await getSession();

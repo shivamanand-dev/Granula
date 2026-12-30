@@ -1,11 +1,10 @@
-﻿import { BRAND } from "@/config/brand.config";
-import AuthScreen from "@/features/auth/components/AuthScreen";
+import { pageMetadata } from "@/lib/metadata";
+
+export const metadata = pageMetadata("Create an account", "Join Granula to discover and monetize creative content.", true);
+
+﻿import AuthScreen from "@/features/auth/components/AuthScreen";
 import AuthForm from "@/features/auth/components/AuthForm";
 
-export const metadata = {
-  title: `Create an account | ${BRAND.name}`,
-  robots: { index: false, follow: false },
-};
 
 export default function SignupPage() {
   return (
